@@ -9,3 +9,7 @@
 - CI GitHub Actions build APK thành công (8,8 MB).
 - Đưa Gradle Wrapper (gradlew, gradlew.bat, gradle/wrapper/*) vào repo.
 - Sửa lỗi biên dịch: import ActivityInfo, chữ ký onRequestPermissionsResult, lời gọi SearchDialog.
+
+## Final build — 2026-12-31
+- CI build cả debug + release, chạy testDebugUnitTest và lintDebug (đều PASS).
+- Xuất APK: OUTPUT_APK/VietTube-Debug.apk (8,8 MB), OUTPUT_APK/VietTube-Release.apk (6,6 MB).

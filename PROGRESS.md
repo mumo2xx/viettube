@@ -15,3 +15,9 @@
 2. Ghi lại PASS/FAIL/PARTIAL vào TESTING.md, cập nhật PROGRESS.md.
 3. Nếu phát nền thất bại trên ROM cụ thể: ghi rõ hãng máy + Android, cân nhắc thêm tuỳ chọn hướng dẫn người dùng tắt tối ưu pin (không tự ý thêm quyền).
 4. Cân nhắc lưu vị trí phát (resume position) và danh sách phát.
+
+## FINAL BUILD — 2026-12-31
+- Workflow 52898723328: PASS — testDebugUnitTest, lintDebug, assembleDebug, assembleRelease.
+- VietTube-Debug.apk 8.824.268 bytes; VietTube-Release.apk 6.559.629 bytes (đều có APK Sig Block, package vn.viettube.browser, versionName 1.0.0, versionCode 1, minSdk 26, targetSdk 34).
+- APK đã xuất ra OUTPUT_APK/VietTube-Debug.apk và OUTPUT_APK/VietTube-Release.apk.
+- Máy build không có adb / điện thoại → chưa cài và chưa chạy trên thiết bị thật (mọi kiểm thử runtime: UNTESTED).
