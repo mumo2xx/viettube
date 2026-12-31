@@ -237,7 +237,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDiagEnabled(v: Boolean) {
         store.diagEnabled = v
-        Diagnostics.setEnabled(v)
+        Diagnostics.setEnabledState(v)
         Diagnostics.log("DIAG", "enabled=" + v)
         _state.update { it.copy(diagEnabled = v) }
     }

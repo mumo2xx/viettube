@@ -32,7 +32,7 @@ object Diagnostics {
         }
     }
 
-    fun setEnabled(v: Boolean) {
+    fun setEnabledState(v: Boolean) {
         enabled = v
     }
 
