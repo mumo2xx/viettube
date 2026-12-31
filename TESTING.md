@@ -5,7 +5,7 @@ Hiện tại agent **chưa có thiết bị thật** nên phần lớn là UNTES
 
 | # | Kịch bản | Trạng thái | Ghi chú |
 |---|---|---|---|
-| 1 | Build APK (CI) | UNTESTED | Chờ workflow |
+| 1 | Build APK (CI) | PASS | Workflow 52897275653 thành công; APK 8,8 MB, đã ký, đa dex |
 | 2 | Phát video YouTube | UNTESTED | |
 | 3 | Phát nhạc (music.youtube.com) | UNTESTED | |
 | 4 | Livestream | UNTESTED | |

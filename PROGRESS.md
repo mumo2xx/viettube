@@ -6,7 +6,8 @@
 - Ký APK bằng khóa cố định (secret KEYSTORE_BASE64) để cài đè các bản sau.
 
 ## Kết quả kiểm chứng
-- Biên dịch/build CI: chờ kết quả workflow (xem CHANGELOG.md).
+- Biên dịch/build CI: **PASS** — workflow Build APK thành công (run 52897275653), APK 8,8 MB (đa dex, đã ký).
+- Gradle Wrapper (gradlew, gradlew.bat, gradle-wrapper.jar, gradle-wrapper.properties) đã sinh trong CI và commit vào repo.
 - Kiểm thử trên thiết bị: UNTESTED — agent không có thiết bị/emulator.
 
 ## Việc tiếp theo cho agent kế tiếp
