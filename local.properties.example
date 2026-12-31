@@ -1,0 +1,7 @@
+# Sao chép thành local.properties (đã nằm trong .gitignore) và điền giá trị của bạn.
+# Gradle dùng sdk.dir để tìm Android SDK; xem thêm .env.example / README.md.
+sdk.dir=C\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+
+# Web client ID của OAuth 2.0 (loại "Web application") dùng làm serverClientId
+# cho Credential Manager. Không phải client secret.
+GOOGLE_WEB_CLIENT_ID=your-web-client-id.apps.googleusercontent.com

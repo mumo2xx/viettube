@@ -24,7 +24,7 @@
 - [x] Back: thoát fullscreen → đóng hộp thoại → lùi trang → thoát app
 
 ## PHASE 5 — TalkBack
-- [x] Nhãn tiếng Việt, nút 56dp, panel 11 chức năng
+- [x] Nhãn tiếng Việt, nút 56dp, panel khả dụng (v1.4: 13 chức năng)
 - [x] Chủ đề tối OLED, không animation thừa
 - [ ] Kiểm thử với TalkBack thật
 
@@ -42,3 +42,16 @@
 - [x] Workflow GitHub Actions
 - [x] Tạo Gradle Wrapper trong CI
 - [ ] Tải APK, cài trên thiết bị, chạy bộ kiểm thử TESTING.md
+
+## PHASE 9 — Tài khoản VietTube + Google Sign-In (v1.4)
+- [x] Tài khoản ứng dụng tách biệt với YouTube WebView; không dùng cookie/token YouTube
+- [x] Credential Manager + GetGoogleIdOption + nonce (không dùng GoogleSignIn API cũ)
+- [x] Xác minh ID token bằng GoogleIdTokenVerifier (chữ ký, issuer, audience, hạn, nonce, email_verified)
+- [x] Bảng Room `auth_users` + migration v1 → v2 (không mất dữ liệu thư viện)
+- [x] Phiên DataStore noBackup + HMAC-SHA256 khóa Android Keystore; hết hạn 30 ngày; không lưu ID token
+- [x] Trang Tài khoản được bảo vệ, chuyển hướng đăng nhập và quay lại đích ban đầu
+- [x] Màn hình đăng nhập + trang tài khoản tiếng Việt, nút ≥ 48dp, lỗi liveRegion, đăng xuất
+- [x] Giới hạn thử cục bộ, chống email trùng không tự liên kết; không thu hồi token Google
+- [x] Cấu hình `GOOGLE_WEB_CLIENT_ID` qua env/-P/local.properties/.env/GitHub variable
+- [x] Unit test token verifier thật (transport giả), repository, HMAC
+- [ ] Kiểm thử thiết bị thật: đăng nhập/xuất/chuyển tài khoản, SHA-1, offline, TalkBack, migration v1.3→v1.4

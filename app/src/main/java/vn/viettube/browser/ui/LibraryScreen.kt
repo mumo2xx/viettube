@@ -91,7 +91,8 @@ fun LibraryScreen(
     browserVm: BrowserViewModel,
     libraryVm: LibraryViewModel,
     browserState: BrowserState,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenAppAccount: () -> Unit
 ) {
     val context = LocalContext.current
     var section by rememberSaveable { mutableStateOf(LibrarySection.CONTINUE) }
@@ -147,7 +148,7 @@ fun LibraryScreen(
                     LibrarySection.PLAYLISTS -> PlaylistsSection(libraryVm, browserVm)
                     LibrarySection.CHANNELS -> ChannelsSection(libraryVm, browserVm)
                     LibrarySection.BOOKMARKS -> BookmarksSection(libraryVm, browserVm)
-                    LibrarySection.ACCOUNT -> AccountSection(browserState, browserVm)
+                    LibrarySection.ACCOUNT -> AccountSection(browserState, browserVm, onOpenAppAccount)
                     LibrarySection.BACKUP -> BackupSection(libraryVm)
                     LibrarySection.SETTINGS -> LibrarySettingsSection(libraryVm, browserState, browserVm)
                 }
@@ -643,7 +644,7 @@ private fun BookmarksSection(libraryVm: LibraryViewModel, browserVm: BrowserView
 }
 
 @Composable
-private fun AccountSection(state: BrowserState, vm: BrowserViewModel) {
+private fun AccountSection(state: BrowserState, vm: BrowserViewModel, onOpenAppAccount: () -> Unit) {
     val status = when (state.signedIn) {
         true -> "Có vẻ bạn ĐANG đăng nhập YouTube trong ứng dụng."
         false -> "Có vẻ bạn CHƯA đăng nhập YouTube (chế độ khách)."
@@ -657,6 +658,17 @@ private fun AccountSection(state: BrowserState, vm: BrowserViewModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Tài khoản", style = MaterialTheme.typography.titleMedium)
+        Text("Tài khoản VietTube (ứng dụng)", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Đăng nhập bằng Google để có tài khoản VietTube riêng. Tài khoản này tách biệt với tài khoản YouTube " +
+                "bên dưới; đăng xuất VietTube không đăng xuất YouTube."
+        )
+        Button(
+            onClick = onOpenAppAccount,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+        ) { Text("Mở Tài khoản VietTube (Google)") }
         Text("Trạng thái: " + status)
         Text("Ứng dụng mở trang đăng nhập chính thức của Google ngay trong trình duyệt của ứng dụng. Mật khẩu Google không bao giờ được ứng dụng lưu lại. Bạn vẫn dùng được toàn bộ thư viện cục bộ khi không đăng nhập.")
         Button(onClick = { vm.accountLogin() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Đăng nhập YouTube") }

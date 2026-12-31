@@ -49,3 +49,34 @@ Hiện tại agent **chưa có thiết bị thật** nên phần lớn là UNTES
 | 53 | Hồi quy: phát vài phút không lỗi, Home/tắt màn hình vẫn phát, bộ lọc không gây lỗi | UNTESTED |
 | 54 | Giới hạn: Google có thể từ chối đăng nhập trong WebView (không thể vượt qua) | UNSUPPORTED |
 | 55 | Giới hạn: đồng bộ thư viện cục bộ hai chiều với tài khoản YouTube | UNSUPPORTED |
+
+## v1.4 — Tài khoản VietTube & Google Sign-In (chưa có thiết bị thật)
+
+| # | Kịch bản | Trạng thái | Ghi chú |
+|---|---|---|---|
+| 60 | CI: build debug/release + testDebugUnitTest + lintDebug | UNTESTED | chờ CI cho v1.4 |
+| 61 | Unit test: xác minh ID token thật (aud/iss/hạn/chữ ký/nonce/email) | UNTESTED | chạy trong CI, transport giả |
+| 62 | Unit test: AuthRepository (tạo/cập nhật/email trùng/giới hạn/phiên/logout) | UNTESTED | chạy trong CI |
+| 63 | Unit test: HMAC phiên (đúng, sai khóa, sửa dữ liệu) | UNTESTED | chạy trong CI |
+| 64 | Cài đặt có `GOOGLE_WEB_CLIENT_ID` rỗng: app chạy, nút Google bị vô hiệu hoá, báo chưa cấu hình | UNTESTED | |
+| 65 | Menu ⋮ / Thư viện → Tài khoản khi chưa đăng nhập: mở màn hình đăng nhập | UNTESTED | |
+| 66 | Bấm "Đăng nhập bằng Google": mở UI chọn tài khoản Google (không phải WebView), chọn tài khoản | UNTESTED | cần Google account thật + Play Services |
+| 67 | Đăng nhập thành công: quay lại trang Tài khoản; hiển thị đúng tên/email/ảnh/mốc thời gian | UNTESTED | không dùng displayName của thẻ tài khoản |
+| 68 | Huỷ chọn tài khoản: báo "Bạn đã huỷ", không tạo tài khoản/phiên | UNTESTED | |
+| 69 | Máy không có tài khoản Google: báo lỗi NO_CREDENTIAL phù hợp | UNTESTED | |
+| 70 | Sai SHA-1/package/Web client ID: báo lỗi, app không crash | UNTESTED | lỗi Google thường là ApiException 10 |
+| 71 | Thiếu/cũ Google Play Services: báo PROVIDER_UNAVAILABLE | UNTESTED | |
+| 72 | Đăng nhập khi offline (không tải được chứng chỉ): báo NETWORK_ERROR | UNTESTED | |
+| 73 | Đóng/mở lại app: phiên vẫn còn, không phải đăng nhập lại; chỉ có một bản ghi tài khoản | UNTESTED | |
+| 74 | Đăng nhập lại cùng `sub`: cập nhật tên/ảnh, giữ `createdAt`, không tạo bản ghi trùng | UNTESTED | |
+| 75 | Sửa file DataStore phiên (sub/issuedAt/signature): app coi như chưa đăng nhập | UNTESTED | HMAC Keystore |
+| 76 | Phiên quá 30 ngày: bị xoá, báo đăng nhập lại | UNTESTED | cần chỉnh đồng hồ/seed |
+| 77 | Đăng xuất (có xác nhận): về màn hình đăng nhập, mở lại Tài khoản vẫn yêu cầu đăng nhập | UNTESTED | |
+| 78 | Đăng xuất VietTube: đăng nhập YouTube trong WebView vẫn còn | UNTESTED | tách biệt cookie |
+| 79 | Đăng nhập/xuất YouTube trong WebView: tài khoản VietTube không đổi | UNTESTED | |
+| 80 | Panel khả dụng/TalkBack: mở Tài khoản, đọc nút/tiêu đề/thông báo lỗi; nút ≥ 48dp | UNTESTED | |
+| 81 | Xoay màn hình/process death: đăng nhập thất bại không crash; phiên được khôi phục đúng | UNTESTED | |
+| 82 | Cài đè v1.3 → v1.4: dữ liệu thư viện còn nguyên, bảng `auth_users` được tạo (migration 1→2) | UNTESTED | |
+| 83 | Backup JSON không chứa tài khoản/phiên; xoá dữ liệu app xoá cả phiên và tài khoản | UNTESTED | kiểm tra bằng mắt |
+| 84 | Đổi tài khoản Google khác khi đã đăng xuất (chọn tài khoản khác trong UI Google) | UNTESTED | |
+| 85 | Giới hạn thử: 5 lần lỗi liên tiếp → tạm khoá; sau ~30 giây thử lại được | UNTESTED | giới hạn cục bộ trong bộ nhớ |

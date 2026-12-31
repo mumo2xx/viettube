@@ -41,3 +41,32 @@
 - Sao lưu / khôi phục JSON qua SAF (VietTube_Backup_YYYY-MM-DD.json): xem trước số lượng, hợp nhất, loại trùng lặp; không gồm cookie/token/mật khẩu.
 - TalkBack: mô tả đầy đủ cho từng video (tiêu đề, kênh, thời lượng, đã xem, còn lại, %), nút 48dp, thông báo qua announceForAccessibility, tùy chọn thông báo giọng nói.
 - versionCode 4, versionName 1.3; giữ nguyên package, khóa ký, dữ liệu cũ (tự nhập lịch sử SharedPreferences v1.2 vào Room khi DB trống).
+
+## 1.4 — 2026-12-31 — Tài khoản VietTube & đăng nhập Google
+- **Tài khoản ứng dụng**: menu ⋮ → Tài khoản VietTube (cũng có trong Thư viện → Tài khoản và panel
+  khả dụng). Trang Tài khoản được bảo vệ; chưa đăng nhập sẽ chuyển sang màn hình đăng nhập và quay
+  lại trang Tài khoản sau khi thành công.
+- **Google Sign-In chính thức**: Credential Manager + Google ID (`GetGoogleIdOption`,
+  `GoogleIdTokenCredential`), không dùng `GoogleSignIn` API cũ; nonce 256-bit mỗi lần; không có
+  client secret và không yêu cầu mật khẩu Google.
+- **Xác minh ID token phía client** bằng `GoogleIdTokenVerifier`: chữ ký RS256 (chứng chỉ công
+  khai Google), issuer, audience, thời hạn; kiểm tra thêm nonce, `email_verified`, `sub`/`email`.
+  Không dùng trường hiển thị của thẻ tài khoản, không lưu ID token/refresh token.
+- **Danh tính & hồ sơ**: tạo/cập nhật tài khoản theo `google_sub`; email trùng với `sub` khác bị
+  từ chối, không tự liên kết. Lưu tên/email/xác minh/ảnh (URL https)/mốc thời gian trong Room.
+- **Phiên cục bộ**: DataStore trong `noBackupFilesDir` chỉ lưu `sub` + `issuedAt`, ký HMAC-SHA256
+  bằng khóa không xuất được trong Android Keystore; sửa/xoá dấu hiệu bị coi là chưa đăng nhập;
+  hết hạn sau 30 ngày.
+- **Đăng xuất**: xoá phiên cục bộ + `CredentialManager.clearCredentialState`; không đăng xuất
+  YouTube/WebView, không xoá thư viện hay cookie YouTube.
+- **Bảo mật/ổn định**: Mutex tuần tự hoá đăng nhập; giới hạn 5 lần lỗi/60 giây → tạm khoá 30 giây;
+  ánh xạ lỗi tiếng Việt (chưa cấu hình, huỷ, không có tài khoản, thiếu Play Services, mạng, token
+  không hợp lệ, email chưa xác minh, trùng email, phiên hết hạn, lưu trữ); log không chứa token.
+- **Room v2**: thêm bảng `auth_users` + migration 1→2, giữ nguyên dữ liệu thư viện; backup JSON
+  không gồm tài khoản/phiên.
+- **Cấu hình**: `GOOGLE_WEB_CLIENT_ID` (ưu tiên env → `-P` → local.properties → .env; GitHub
+  Actions Repository variable). Thiếu client ID vẫn build được, UI báo chưa cấu hình.
+- **Kiểm thử**: JVM tests cho token verifier (RS256 + transport/chứng chỉ giả, audience/issuer/exp/
+  chữ ký/nonce/email/claim/network), AuthRepository (tạo/cập nhật/xung đột email/giới hạn/phiên/
+  đăng xuất) và HMAC. Kiểm thử thiết bị thật: UNTESTED.
+- versionCode 5, versionName 1.4; giữ nguyên package, khóa ký; chi tiết ở `AUTH.md`.

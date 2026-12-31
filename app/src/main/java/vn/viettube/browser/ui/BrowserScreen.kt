@@ -60,6 +60,7 @@ import vn.viettube.browser.engine.WebViewEngine
 import vn.viettube.browser.util.TimeFormat
 import vn.viettube.browser.vm.BrowserState
 import vn.viettube.browser.vm.BrowserViewModel
+import vn.viettube.browser.vm.AuthViewModel
 import vn.viettube.browser.vm.LibraryViewModel
 import vn.viettube.browser.vm.ResumePrompt
 
@@ -68,9 +69,12 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val libraryVm: LibraryViewModel = viewModel()
+    val authVm: AuthViewModel = viewModel()
+    val authState by authVm.state.collectAsStateWithLifecycle()
 
     BackHandler(enabled = true) {
         when {
+            authState.route != null -> if (!authState.signingIn) authVm.close()
             state.isFullscreen -> vm.exitFullscreen()
             state.resumePrompt != null -> vm.resumeDismiss()
             state.showLibrary -> vm.showLibrary(false)
@@ -130,10 +134,10 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
         if (!state.pipMode) {
             Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 if (state.accessibilityMode) {
-                    AccessibilityPanel(vm = vm)
+                    AccessibilityPanel(vm = vm, onOpenAccount = { authVm.openAccount() })
                 }
                 if (state.toolbarVisible) {
-                    BottomToolbar(state = state, vm = vm)
+                    BottomToolbar(state = state, vm = vm, onOpenAccount = { authVm.openAccount() })
                 }
             }
         }
@@ -151,14 +155,18 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
                 browserVm = vm,
                 libraryVm = libraryVm,
                 browserState = state,
-                onClose = { vm.showLibrary(false) }
+                onClose = { vm.showLibrary(false) },
+                onOpenAppAccount = { authVm.openAccount() }
             )
+        }
+        if (authState.route != null && !state.pipMode) {
+            AppAccountScreen(authVm = authVm, onClose = { authVm.close() })
         }
     }
 }
 
 @Composable
-private fun BottomToolbar(state: BrowserState, vm: BrowserViewModel) {
+private fun BottomToolbar(state: BrowserState, vm: BrowserViewModel, onOpenAccount: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
@@ -178,6 +186,7 @@ private fun BottomToolbar(state: BrowserState, vm: BrowserViewModel) {
                     DropdownMenuItem(text = { Text("Trang chủ") }, onClick = { menuOpen = false; vm.loadHome() })
                     DropdownMenuItem(text = { Text("Tìm kiếm") }, onClick = { menuOpen = false; vm.showSearchDialog(true) })
                     DropdownMenuItem(text = { Text("Thư viện") }, onClick = { menuOpen = false; vm.showLibrary(true) })
+                    DropdownMenuItem(text = { Text("Tài khoản VietTube") }, onClick = { menuOpen = false; onOpenAccount() })
                     DropdownMenuItem(
                         text = { Text(if (state.isFavorite) "Xóa khỏi yêu thích" else "Thêm vào yêu thích") },
                         onClick = { menuOpen = false; vm.toggleFavorite() }
@@ -222,7 +231,7 @@ private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean, on
 }
 
 @Composable
-private fun AccessibilityPanel(vm: BrowserViewModel) {
+private fun AccessibilityPanel(vm: BrowserViewModel, onOpenAccount: () -> Unit) {
     val controls: List<Pair<String, () -> Unit>> = listOf(
         "Trang chủ" to { vm.loadHome() },
         "Tìm kiếm" to { vm.showSearchDialog(true) },
@@ -235,7 +244,8 @@ private fun AccessibilityPanel(vm: BrowserViewModel) {
         "Toàn màn hình" to { vm.toggleFullscreenJs() },
         "Hẹn giờ tắt" to { vm.showSleepTimer(true) },
         "Cài đặt" to { vm.showSettings(true) },
-        "Thư viện" to { vm.showLibrary(true) }
+        "Thư viện" to { vm.showLibrary(true) },
+        "Tài khoản VietTube" to onOpenAccount
     )
     Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(

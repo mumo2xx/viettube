@@ -39,3 +39,12 @@
 - Thêm Room (2.6.1 + KSP 2.0.21-1.0.28), DataStore Preferences 1.1.1, Coil 2.6.0; unit test JVM (UtilTest).
 - Đã triển khai: LibraryEntities/Dao/Database/Repository, BackupManager, LibraryPrefs, TimeFormat, YtUrl, LibraryViewModel, LibraryScreen (10 mục), hộp thoại ResumeDialog/TimestampDialog/PlaylistPickerDialog, menu v1.3 (Thư viện, yêu thích, xem sau, DS phát, đánh dấu đoạn, yêu thích kênh, chia sẻ kèm thời điểm), JS VT_STATE/VT_AUTH, WebViewEngine/MainActivity cập nhật.
 - Kiểm thử trên thiết bị thật: UNTESTED (không có adb/điện thoại kết nối). Chỉ xác nhận qua CI (build + unit test + lint) sau khi push.
+- Kết quả build v1.3: CI run 52909195206 — SUCCESS cho commit 8c8e575. APK đã xuất vào OUTPUT_APK: VietTube-v1.3.apk (10.634.176 bytes) và VietTube-v1.3-Release.apk (7.910.664 bytes); cả hai đều đã ký.
+
+## v1.4 — 2026-12-31 (Tài khoản VietTube & Google Sign-In)
+- Branch `feature/google-signin`; thêm `AUTH.md`, Credential Manager + Google ID, xác minh ID token
+  bằng `GoogleIdTokenVerifier`, Room schema v2 + migration `AUTH_MIGRATION_1_2`, phiên DataStore
+  HMAC Android Keystore, AuthRepository/AuthViewModel/AppAccountScreen, menu Thư viện + panel khả
+  dụng, build config `GOOGLE_WEB_CLIENT_ID`, unit tests (verifier/repository/HMAC).
+- Chưa xác nhận build v1.4 qua CI tại thời điểm ghi mục này; chưa kiểm thử thiết bị thật (không có
+  adb/điện thoại). Các kịch bản v1.4 trong TESTING.md: UNTESTED.

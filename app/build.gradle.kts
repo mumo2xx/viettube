@@ -1,9 +1,45 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// ---------------------------------------------------------------------------
+// Cấu hình đăng nhập Google (v1.4).
+// Chỉ cần Web client ID (không phải bí mật). KHÔNG đưa client secret vào app.
+// Thứ tự ưu tiên: biến môi trường > -PGOOGLE_WEB_CLIENT_ID > local.properties > .env
+// Giá trị trống vẫn build được; nút đăng nhập sẽ báo "chưa cấu hình" khi chạy.
+// ---------------------------------------------------------------------------
+val googleWebClientId: String = run {
+    val localProps = Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    val dotEnv: Map<String, String> = rootProject.file(".env")
+        .takeIf { it.exists() }
+        ?.readLines()
+        ?.mapNotNull { line ->
+            val t = line.trim()
+            if (t.isEmpty() || t.startsWith("#") || !t.contains("=")) return@mapNotNull null
+            val key = t.substringBefore("=").trim()
+            val value = t.substringAfter("=").trim().removeSurrounding("\"").removeSurrounding("'")
+            key to value
+        }
+        ?.toMap()
+        .orEmpty()
+    listOf(
+        System.getenv("GOOGLE_WEB_CLIENT_ID"),
+        project.findProperty("GOOGLE_WEB_CLIENT_ID") as String?,
+        localProps.getProperty("GOOGLE_WEB_CLIENT_ID"),
+        dotEnv["GOOGLE_WEB_CLIENT_ID"]
+    ).firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+}
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "vn.viettube.browser"
@@ -13,8 +49,9 @@ android {
         applicationId = "vn.viettube.browser"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
     }
 
     signingConfigs {
@@ -48,6 +85,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -72,5 +110,21 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
 
+    // v1.4 — Đăng nhập bằng Google (Credential Manager + xác minh ID token bằng thư viện chính thức).
+    // Credentials 1.5+ / googleid 1.2+ yêu cầu compileSdk 35 (+ AGP 8.6), nên cố định bộ tương thích compileSdk 34.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.api-client:google-api-client:2.9.4") {
+        // Chỉ dùng GoogleIdTokenVerifier + NetHttpTransport + GsonFactory:
+        // bỏ các phần không cần (Google Auth, Apache HTTP) để giảm kích thước APK.
+        // Lưu ý: Guava là bắt buộc (google-oauth-client dùng cho cache khoá công khai).
+        exclude(group = "com.google.auth")
+        exclude(group = "com.google.http-client", module = "google-http-client-apache-v2")
+        exclude(group = "org.apache.httpcomponents")
+        exclude(group = "commons-codec")
+    }
+
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import vn.viettube.browser.data.auth.AuthDao
+import vn.viettube.browser.data.auth.AuthUserEntity
+import vn.viettube.browser.data.auth.AUTH_MIGRATION_1_2
 
 @Database(
     entities = [
@@ -15,13 +18,15 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class,
         PlaylistVideoCrossRef::class,
         FavoriteChannelEntity::class,
-        TimestampBookmarkEntity::class
+        TimestampBookmarkEntity::class,
+        AuthUserEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
+    abstract fun authDao(): AuthDao
 
     companion object {
         private const val DB_NAME = "viettube_library.db"
@@ -38,6 +43,7 @@ abstract class LibraryDatabase : RoomDatabase() {
                 )
                     // Tương lai: thêm Migration ở đây, KHÔNG dùng fallbackToDestructiveMigration
                     // để không làm mất dữ liệu người dùng khi nâng cấp schema.
+                    .addMigrations(AUTH_MIGRATION_1_2)
                     .build()
                     .also { INSTANCE = it }
             }

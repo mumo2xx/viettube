@@ -8,6 +8,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Web client ID (không phải bí mật) để build APK có sẵn cấu hình Google Sign-In.
+      # Đặt Repository variable GOOGLE_WEB_CLIENT_ID; nếu trống, app vẫn build và báo
+      # "chưa cấu hình" ở màn hình đăng nhập.
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

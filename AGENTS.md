@@ -4,7 +4,8 @@
 VietTube: trình duyệt Android chuyên YouTube Web, ưu tiên TalkBack, package `vn.viettube.browser`.
 
 ## Trạng thái hiện tại (đọc PROGRESS.md trước khi sửa)
-- Phase 1–8 đã có mã nguồn; build APK qua GitHub Actions.
+- Phase 1–9 đã có mã nguồn (v1.4: Tài khoản VietTube + Google Sign-In, xem AUTH.md); build APK qua
+  GitHub Actions.
 - Mọi hành vi trên thiết bị thật đang là UNTESTED (xem TESTING.md).
 
 ## Quy tắc khi làm việc
@@ -20,3 +21,4 @@ VietTube: trình duyệt Android chuyên YouTube Web, ưu tiên TalkBack, packag
 ## Build
 - CI: `.github/workflows/build-apk.yml` (JDK 17, Gradle 8.7, AGP 8.5.2, Kotlin 2.0.21).
 - Cần secret `KEYSTORE_BASE64`.
+- Cần Repository variable `GOOGLE_WEB_CLIENT_ID` để APK đăng nhập được (trống vẫn build).
