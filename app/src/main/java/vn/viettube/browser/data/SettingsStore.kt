@@ -33,8 +33,12 @@ class SettingsStore(context: Context) {
         set(v) = sp.edit().putBoolean("private", v).apply()
 
     var contentFilter: Boolean
-        get() = sp.getBoolean("filter", false)
+        get() = sp.getBoolean("filter", true)
         set(v) = sp.edit().putBoolean("filter", v).apply()
+
+    var lastUrl: String
+        get() = sp.getString("last_url", "") ?: ""
+        set(v) = sp.edit().putString("last_url", v).apply()
 
     fun bookmarks(): List<Bookmark> {
         val result = ArrayList<Bookmark>()

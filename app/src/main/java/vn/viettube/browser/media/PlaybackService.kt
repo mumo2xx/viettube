@@ -14,12 +14,14 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import vn.viettube.browser.MainActivity
+import vn.viettube.browser.diag.Diagnostics
 
 class PlaybackService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "viettube_playback"
         private const val NOTIF_ID = 3001
+        private const val WAKE_TIMEOUT_MS = 6 * 60 * 60 * 1000L
         const val ACTION_PLAY_PAUSE = "vn.viettube.browser.PLAY_PAUSE"
         const val ACTION_NEXT = "vn.viettube.browser.NEXT"
         const val ACTION_PREV = "vn.viettube.browser.PREV"
@@ -35,7 +37,8 @@ class PlaybackService : Service() {
                 val i = Intent(ctx, PlaybackService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i)
                 else ctx.startService(i)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Diagnostics.log("SVC", "start-error " + e.javaClass.simpleName)
             }
         }
 
@@ -45,6 +48,7 @@ class PlaybackService : Service() {
 
         fun stop(ctx: Context) {
             try {
+                Diagnostics.log("SVC", "stop-requested")
                 ctx.stopService(Intent(ctx, PlaybackService::class.java))
             } catch (_: Exception) {
             }
@@ -55,47 +59,63 @@ class PlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var playing = false
     private var title = "VietTube"
+    private var lastNotified = ""
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        Diagnostics.log("SVC", "onCreate")
         createChannel()
         session = MediaSession(this, "VietTube").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
+                    Diagnostics.log("MEDIA", "session onPlay")
                     commandHandler?.invoke("play")
                     applyState(true, title)
                 }
 
                 override fun onPause() {
+                    Diagnostics.log("MEDIA", "session onPause")
                     commandHandler?.invoke("pause")
                     applyState(false, title)
                 }
 
                 override fun onSkipToNext() {
+                    Diagnostics.log("MEDIA", "session onSkipToNext")
                     commandHandler?.invoke("next")
                 }
 
                 override fun onSkipToPrevious() {
+                    Diagnostics.log("MEDIA", "session onSkipToPrevious")
                     commandHandler?.invoke("prev")
                 }
 
                 override fun onStop() {
+                    Diagnostics.log("MEDIA", "session onStop")
                     commandHandler?.invoke("pause")
                     applyState(false, title)
                 }
             })
             isActive = true
         }
-        val n = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        } else {
-            startForeground(NOTIF_ID, n)
+        startForegroundSafe(buildNotification())
+    }
+
+    private fun startForegroundSafe(n: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
+        } catch (e: Exception) {
+            Diagnostics.log("SVC", "startForeground-error " + e.javaClass.simpleName)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Giu service o che do foreground neu bi khoi dong lai
+        startForegroundSafe(buildNotification())
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> {
                 if (playing) {
@@ -112,18 +132,32 @@ class PlaybackService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Diagnostics.log("SVC", "onTaskRemoved (giu phien phat)")
+        super.onTaskRemoved(rootIntent)
+    }
+
     private fun applyState(isPlaying: Boolean, newTitle: String) {
+        val changed = (isPlaying != playing) || (newTitle != title)
         playing = isPlaying
         title = newTitle
+        if (changed) Diagnostics.log("MEDIA", "state playing=" + isPlaying + " title-len=" + newTitle.length)
+
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (isPlaying) {
             if (wakeLock == null && pm != null) {
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "viettube:playback")
                 wakeLock?.setReferenceCounted(false)
             }
-            if (wakeLock?.isHeld == false) wakeLock?.acquire(3 * 60 * 60 * 1000L)
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(WAKE_TIMEOUT_MS)
+                Diagnostics.log("POWER", "wakelock acquired (timeout 6h)")
+            }
         } else {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+                Diagnostics.log("POWER", "wakelock released")
+            }
         }
         try {
             session?.setPlaybackState(
@@ -142,10 +176,14 @@ class PlaybackService : Service() {
             )
         } catch (_: Exception) {
         }
-        try {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.notify(NOTIF_ID, buildNotification())
-        } catch (_: Exception) {
+        val key = isPlaying.toString() + "|" + title
+        if (key != lastNotified) {
+            lastNotified = key
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.notify(NOTIF_ID, buildNotification())
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -191,6 +229,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        Diagnostics.log("SVC", "onDestroy")
         if (wakeLock?.isHeld == true) wakeLock?.release()
         try {
             session?.release()

@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import vn.viettube.browser.VietTubeApp
 import vn.viettube.browser.data.Bookmark
 import vn.viettube.browser.data.HistoryEntry
+import vn.viettube.browser.diag.Diagnostics
 import vn.viettube.browser.engine.BrowserEngine
 import vn.viettube.browser.engine.YouTubeJs
 import vn.viettube.browser.media.PlaybackService
@@ -29,12 +30,14 @@ data class BrowserState(
     val accessibilityMode: Boolean = false,
     val toolbarVisible: Boolean = true,
     val privateMode: Boolean = false,
-    val contentFilter: Boolean = false,
+    val contentFilter: Boolean = true,
     val themeMode: String = "dark",
     val showSettings: Boolean = false,
     val showSleepTimer: Boolean = false,
     val showSearchDialog: Boolean = false,
     val showBookmarks: Boolean = false,
+    val showDiag: Boolean = false,
+    val diagText: String = "",
     val mediaPlaying: Boolean = false,
     val mediaTitle: String = "",
     val error: String? = null,
@@ -55,7 +58,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _state = MutableStateFlow(
         BrowserState(
-            url = YouTubeJs.HOME_URL,
+            url = store.lastUrl.ifBlank { YouTubeJs.HOME_URL },
             desktopMode = store.desktopMode,
             accessibilityMode = store.accessibilityMode,
             toolbarVisible = store.toolbarVisible,
@@ -71,8 +74,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     var onExitFullscreen: (() -> Unit)? = null
     var onEnterPip: (() -> Unit)? = null
     var onShare: ((String) -> Unit)? = null
+    var onShareText: ((String) -> Unit)? = null
 
     fun attachEngine(e: BrowserEngine) {
+        Diagnostics.log("VM", "attachEngine url-host=" + hostOf(_state.value.url))
         engine = e
         e.setDesktopMode(_state.value.desktopMode)
         e.setContentFilter(_state.value.contentFilter)
@@ -83,6 +88,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun detachEngine() {
         engine = null
         PlaybackService.commandHandler = null
+    }
+
+    private fun hostOf(url: String): String {
+        return try {
+            java.net.URI(url).host ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun handleMediaCommand(cmd: String) {
@@ -115,6 +128,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 canGoBack = engine?.canGoBack() ?: false,
                 canGoForward = engine?.canGoForward() ?: false
             )
+        }
+        if (!_state.value.privateMode && url.startsWith("http")) {
+            store.lastUrl = url
         }
         recordHistory(url)
     }
@@ -220,9 +236,34 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(showBookmarks = v) }
     }
 
+    fun showDiag(v: Boolean) {
+        _state.update {
+            if (v) it.copy(showDiag = true, diagText = Diagnostics.dump())
+            else it.copy(showDiag = false)
+        }
+    }
+
+    fun refreshDiag() {
+        _state.update { it.copy(diagText = Diagnostics.dump()) }
+    }
+
+    fun exportDiag() {
+        val text = Diagnostics.exportText()
+        try {
+            onShareText?.invoke(text)
+        } catch (_: Exception) {
+        }
+        _state.update { it.copy(diagText = Diagnostics.dump(), snackbar = "Đã xuất nhật ký (Android/data/vn.viettube.browser/files/viettube-diag.txt)") }
+    }
+
+    fun clearDiag() {
+        Diagnostics.clear()
+        _state.update { it.copy(diagText = "", snackbar = "Đã xóa nhật ký lỗi") }
+    }
+
     fun closeDialogs() {
         _state.update {
-            it.copy(showSettings = false, showSleepTimer = false, showSearchDialog = false, showBookmarks = false)
+            it.copy(showSettings = false, showSleepTimer = false, showSearchDialog = false, showBookmarks = false, showDiag = false)
         }
     }
 

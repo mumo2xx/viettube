@@ -107,6 +107,7 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
         if (state.showSleepTimer) SleepTimerDialog(state, vm)
         if (state.showSearchDialog) SearchDialog(vm)
         if (state.showBookmarks) BookmarksDialog(state, vm)
+        if (state.showDiag) DiagDialog(state, vm)
     }
 }
 
@@ -223,6 +224,8 @@ private fun SettingsDialog(state: BrowserState, vm: BrowserViewModel) {
                 TextButton(onClick = { vm.clearHistory() }) { Text("Xóa lịch sử") }
                 TextButton(onClick = { vm.clearCookies() }) { Text("Xóa cookie") }
                 TextButton(onClick = { vm.clearCache() }) { Text("Xóa bộ nhớ đệm") }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { vm.showSettings(false); vm.showDiag(true) }) { Text("Chẩn đoán lỗi") }
             }
         },
         confirmButton = { TextButton(onClick = { vm.closeDialogs() }) { Text("Đóng") } }
@@ -351,5 +354,34 @@ private fun BookmarksDialog(state: BrowserState, vm: BrowserViewModel) {
             }
         },
         confirmButton = { TextButton(onClick = { vm.closeDialogs() }) { Text("Đóng") } }
+    )
+}
+
+@Composable
+private fun DiagDialog(state: BrowserState, vm: BrowserViewModel) {
+    AlertDialog(
+        onDismissRequest = { vm.showDiag(false) },
+        title = { Text("Chẩn đoán lỗi") },
+        text = {
+            Column {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = state.diagText.ifEmpty { "Chưa có nhật ký." },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    TextButton(onClick = { vm.exportDiag() }) { Text("Xuất nhật ký lỗi") }
+                    TextButton(onClick = { vm.clearDiag() }) { Text("Xóa nhật ký lỗi") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.showDiag(false) }) { Text("Đóng") } }
     )
 }

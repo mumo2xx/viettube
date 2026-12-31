@@ -8,8 +8,12 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vn.viettube.browser.diag.Diagnostics
 import vn.viettube.browser.engine.WebViewEngine
 import vn.viettube.browser.media.PlaybackService
 import vn.viettube.browser.ui.BrowserScreen
@@ -37,29 +42,52 @@ class MainActivity : ComponentActivity() {
     private lateinit var engine: WebViewEngine
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val keepAlive = Handler(Looper.getMainLooper())
+    private val keepAliveTask = object : Runnable {
+        override fun run() {
+            keepAlive.postDelayed(this, 5000)
+            try {
+                engine.keepAlive()
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> engine.forcePlay()
-                Intent.ACTION_SCREEN_ON -> engine.onResume()
+                Intent.ACTION_SCREEN_OFF -> {
+                    Diagnostics.log("POWER", "SCREEN_OFF")
+                    engine.forcePlay()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    Diagnostics.log("POWER", "SCREEN_ON")
+                    engine.onResume()
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    Diagnostics.log("POWER", "USER_PRESENT")
+                }
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        Diagnostics.log("ACT", "onCreate")
         engine = WebViewEngine(this, object : WebViewEngine.Listener {
             override fun onPageStarted(url: String) = vm.onPageStarted(url)
             override fun onPageFinished(url: String) = vm.onPageFinished(url)
             override fun onProgress(progress: Int) = vm.onProgress(progress)
             override fun onTitle(title: String) = vm.onTitle(title)
             override fun onMediaState(playing: Boolean, title: String) = vm.onMediaState(playing, title)
+            override fun onDiag(message: String) {}
             override fun onError(message: String) = vm.onError(message)
             override fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) = showFullscreen(view, callback)
             override fun onHideFullscreen() = hideFullscreen()
             override fun onRendererGone() {
+                Diagnostics.log("ACT", "renderer gone -> recreate")
                 recreate()
             }
         })
@@ -73,6 +101,17 @@ class MainActivity : ComponentActivity() {
             }
             try {
                 startActivity(Intent.createChooser(send, "Chia sẻ liên kết"))
+            } catch (_: Exception) {
+            }
+        }
+        vm.onShareText = { text ->
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "VietTube - Nhật ký lỗi")
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            try {
+                startActivity(Intent.createChooser(send, "Xuất nhật ký lỗi"))
             } catch (_: Exception) {
             }
         }
@@ -91,10 +130,14 @@ class MainActivity : ComponentActivity() {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
             }
             ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         } catch (_: Exception) {
         }
+
+        registerNetworkCallback()
+        keepAlive.postDelayed(keepAliveTask, 5000)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -103,9 +146,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun registerNetworkCallback() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    Diagnostics.log("NET", "available")
+                    runOnUiThread {
+                        try {
+                            engine.onResume()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    Diagnostics.log("NET", "lost")
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data
         if (intent?.action == Intent.ACTION_VIEW && data != null) {
+            Diagnostics.log("ACT", "open-link host=" + (data.host ?: ""))
             vm.navigate(data.toString())
         }
     }
@@ -120,6 +188,7 @@ class MainActivity : ComponentActivity() {
             callback.onCustomViewHidden()
             return
         }
+        Diagnostics.log("ACT", "fullscreen enter")
         fullscreenView = view
         fullscreenCallback = callback
         try {
@@ -141,6 +210,7 @@ class MainActivity : ComponentActivity() {
 
     private fun hideFullscreen() {
         val v = fullscreenView ?: return
+        Diagnostics.log("ACT", "fullscreen exit")
         try {
             (v.parent as? ViewGroup)?.removeView(v)
         } catch (_: Exception) {
@@ -170,6 +240,7 @@ class MainActivity : ComponentActivity() {
     private fun enterPip() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
+                Diagnostics.log("ACT", "enter PiP")
                 val params = PictureInPictureParams.Builder()
                     .setAspectRatio(Rational(16, 9))
                     .build()
@@ -181,27 +252,55 @@ class MainActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Diagnostics.log("ACT", "PiP=" + isInPictureInPictureMode)
         vm.setPipMode(isInPictureInPictureMode)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        Diagnostics.log("ACT", "onUserLeaveHint")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Diagnostics.log("ACT", "onStart")
     }
 
     override fun onResume() {
         super.onResume()
+        Diagnostics.log("ACT", "onResume")
         engine.onResume()
+        keepAlive.removeCallbacks(keepAliveTask)
+        keepAlive.postDelayed(keepAliveTask, 5000)
+    }
+
+    override fun onPause() {
+        Diagnostics.log("ACT", "onPause")
+        super.onPause()
     }
 
     override fun onStop() {
+        Diagnostics.log("ACT", "onStop")
         super.onStop()
         engine.onStop()
     }
 
     override fun onDestroy() {
+        Diagnostics.log("ACT", "onDestroy finishing=" + isFinishing)
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {
         }
+        try {
+            networkCallback?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {
+        }
+        keepAlive.removeCallbacks(keepAliveTask)
         vm.detachEngine()
         engine.destroy()
-        PlaybackService.stop(this)
+        if (isFinishing) {
+            PlaybackService.stop(this)
+        }
         super.onDestroy()
     }
 

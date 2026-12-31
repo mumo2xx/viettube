@@ -21,3 +21,7 @@
 - VietTube-Debug.apk 8.824.268 bytes; VietTube-Release.apk 6.559.629 bytes (đều có APK Sig Block, package vn.viettube.browser, versionName 1.0.0, versionCode 1, minSdk 26, targetSdk 34).
 - APK đã xuất ra OUTPUT_APK/VietTube-Debug.apk và OUTPUT_APK/VietTube-Release.apk.
 - Máy build không có adb / điện thoại → chưa cài và chưa chạy trên thiết bị thật (mọi kiểm thử runtime: UNTESTED).
+
+## HOTFIX v1.1 — 2026-12-31
+- Đã sửa BUG 01/02/03 theo mục 2–5 của đề bài; thêm Diagnostics + xuất nhật ký TXT; khôi phục phiên (lastUrl).
+- Trạng thái: chờ CI build; mọi kiểm thử trên thiết bị thật (Home 10 lần, khóa màn hình 10 lần, chuyển app 10 lần, 20 lần chuyển video, livestream, nhạc, Bluetooth, TalkBack, mất mạng) = UNTESTED (agent không có thiết bị/adb).

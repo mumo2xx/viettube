@@ -21,6 +21,7 @@ import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import vn.viettube.browser.diag.Diagnostics
 import java.io.ByteArrayInputStream
 import java.util.Locale
 
@@ -35,6 +36,7 @@ class WebViewEngine(
         fun onProgress(progress: Int)
         fun onTitle(title: String)
         fun onMediaState(playing: Boolean, title: String)
+        fun onDiag(message: String)
         fun onError(message: String)
         fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideFullscreen()
@@ -46,10 +48,14 @@ class WebViewEngine(
 
     private val blockedHosts = arrayOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-        "adservice.google.com", "2mdn.net", "googletagservices.com"
+        "adservice.google.com", "2mdn.net", "googletagservices.com",
+        "ads.youtube.com", "ad.youtube.com", "googleadservices.com",
+        "googlesyndication.com", "google-analytics.com", "googletagmanager.com"
     )
     private val blockedPaths = arrayOf(
-        "/pagead/", "/api/stats/ads", "/get_midroll_info", "/ptracking"
+        "/pagead/", "/api/stats/ads", "/get_midroll_info", "/ptracking",
+        "/youtubei/v1/player/ad_break", "/youtubei/v1/ads", "/api/stats/adbreak",
+        "/api/stats/atr"
     )
     private val allowedHosts = arrayOf(
         "youtube.com", "youtu.be", "google.com", "googlevideo.com", "ytimg.com",
@@ -57,7 +63,7 @@ class WebViewEngine(
     )
 
     private var desktopMode = false
-    private var contentFilter = false
+    private var contentFilter = true
     private var pendingPermission: PermissionRequest? = null
 
     val webView: WebView = WebView(activity)
@@ -107,11 +113,13 @@ class WebViewEngine(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                Diagnostics.log("WEB", "start " + (url ?: ""))
                 listener.onPageStarted(url ?: "")
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                Diagnostics.log("WEB", "finish " + (url ?: ""))
                 listener.onPageFinished(url ?: "")
                 injectScripts()
             }
@@ -119,11 +127,13 @@ class WebViewEngine(
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
+                    Diagnostics.log("WEB", "error main-frame " + (error?.errorCode ?: -1) + " " + (error?.description ?: ""))
                     listener.onError(error?.description?.toString() ?: "Lỗi kết nối")
                 }
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                Diagnostics.log("WEB", "render-process-gone crashed=" + (detail?.didCrash() ?: false))
                 listener.onRendererGone()
                 return true
             }
@@ -145,6 +155,9 @@ class WebViewEngine(
                         listener.onMediaState(json.optBoolean("playing", false), json.optString("title", ""))
                     } catch (_: Exception) {
                     }
+                } else if (msg.startsWith("VT_DIAG ")) {
+                    Diagnostics.log("JS", msg.substring("VT_DIAG ".length))
+                    listener.onDiag(msg.substring("VT_DIAG ".length))
                 }
                 return true
             }
@@ -201,7 +214,7 @@ class WebViewEngine(
         for (h in allowedHosts) {
             if (host == h || host.endsWith("." + h)) return false
         }
-        // Chặn chuyển hướng ra khỏi các trang YouTube/Google được phép
+        Diagnostics.log("WEB", "blocked-redirect " + host)
         return true
     }
 
@@ -224,9 +237,17 @@ class WebViewEngine(
         return "https://m.youtube.com/results?search_query=" + Uri.encode(u)
     }
 
-    private fun injectScripts() {
+    fun injectScripts() {
         try {
             webView.evaluateJavascript(YouTubeJs.MAIN_SCRIPT, null)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun keepAlive() {
+        try {
+            webView.resumeTimers()
+            webView.evaluateJavascript("window.__vtEnsure&&window.__vtEnsure();", null)
         } catch (_: Exception) {
         }
     }
@@ -278,6 +299,7 @@ class WebViewEngine(
 
     override fun setContentFilter(enabled: Boolean) {
         contentFilter = enabled
+        Diagnostics.log("FILTER", "enabled=" + enabled)
     }
 
     override fun clearCookies() {
@@ -307,6 +329,7 @@ class WebViewEngine(
     override fun onStop() {
         try {
             webView.resumeTimers()
+            webView.evaluateJavascript("window.__vtEnsure&&window.__vtEnsure();", null)
         } catch (_: Exception) {
         }
     }
