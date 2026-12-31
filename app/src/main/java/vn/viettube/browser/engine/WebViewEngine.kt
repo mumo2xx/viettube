@@ -1,0 +1,324 @@
+package vn.viettube.browser.engine
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.Locale
+
+class WebViewEngine(
+    private val activity: Activity,
+    private val listener: Listener
+) : BrowserEngine {
+
+    interface Listener {
+        fun onPageStarted(url: String)
+        fun onPageFinished(url: String)
+        fun onProgress(progress: Int)
+        fun onTitle(title: String)
+        fun onMediaState(playing: Boolean, title: String)
+        fun onError(message: String)
+        fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
+        fun onHideFullscreen()
+        fun onRendererGone()
+    }
+
+    private val mobileUa = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+    private val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    private val blockedHosts = arrayOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adservice.google.com", "2mdn.net", "googletagservices.com"
+    )
+    private val blockedPaths = arrayOf(
+        "/pagead/", "/api/stats/ads", "/get_midroll_info", "/ptracking"
+    )
+    private val allowedHosts = arrayOf(
+        "youtube.com", "youtu.be", "google.com", "googlevideo.com", "ytimg.com",
+        "gstatic.com", "googleusercontent.com", "ggpht.com", "googleapis.com"
+    )
+
+    private var desktopMode = false
+    private var contentFilter = false
+    private var pendingPermission: PermissionRequest? = null
+
+    val webView: WebView = WebView(activity)
+
+    init {
+        configure()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configure() {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = mobileUa
+            builtInZoomControls = false
+            displayZoomControls = false
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return handleUrl(url)
+            }
+
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val url = request?.url?.toString() ?: return null
+                if (contentFilter && isBlocked(url)) {
+                    return WebResourceResponse(
+                        "text/plain", "utf-8", 204, "No Content",
+                        emptyMap<String, String>(), ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                listener.onPageStarted(url ?: "")
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                listener.onPageFinished(url ?: "")
+                injectScripts()
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    listener.onError(error?.description?.toString() ?: "Lỗi kết nối")
+                }
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                listener.onRendererGone()
+                return true
+            }
+        }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                listener.onProgress(newProgress)
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                listener.onTitle(title ?: "")
+            }
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                val msg = consoleMessage?.message() ?: return true
+                if (msg.startsWith("VT_MEDIA ")) {
+                    try {
+                        val json = JSONObject(msg.substring("VT_MEDIA ".length))
+                        listener.onMediaState(json.optBoolean("playing", false), json.optString("title", ""))
+                    } catch (_: Exception) {
+                    }
+                }
+                return true
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view != null && callback != null) listener.onShowFullscreen(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                listener.onHideFullscreen()
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                activity.runOnUiThread {
+                    val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    if (!wantsAudio) {
+                        request.deny()
+                        return@runOnUiThread
+                    }
+                    if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        try {
+                            pendingPermission?.deny()
+                        } catch (_: Exception) {
+                        }
+                        pendingPermission = request
+                        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode == REQ_MIC && pendingPermission != null) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            try {
+                if (granted) pendingPermission?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                else pendingPermission?.deny()
+            } catch (_: Exception) {
+            }
+            pendingPermission = null
+        }
+    }
+
+    private fun handleUrl(url: String): Boolean {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.toLowerCase(Locale.ROOT) ?: ""
+        if (scheme != "http" && scheme != "https") return true
+        val host = uri.host?.toLowerCase(Locale.ROOT) ?: ""
+        if (host.isEmpty()) return false
+        for (h in allowedHosts) {
+            if (host == h || host.endsWith("." + h)) return false
+        }
+        // Chặn chuyển hướng ra khỏi các trang YouTube/Google được phép
+        return true
+    }
+
+    private fun isBlocked(url: String): Boolean {
+        val lower = url.lowercase(Locale.ROOT)
+        val host = Uri.parse(url).host?.lowercase(Locale.ROOT) ?: ""
+        for (h in blockedHosts) {
+            if (host == h || host.endsWith("." + h)) return true
+        }
+        for (p in blockedPaths) {
+            if (lower.contains(p)) return true
+        }
+        return false
+    }
+
+    private fun normalize(url: String): String {
+        val u = url.trim()
+        if (u.startsWith("http://") || u.startsWith("https://")) return u
+        if (u.contains(".")) return "https://" + u
+        return "https://m.youtube.com/results?search_query=" + Uri.encode(u)
+    }
+
+    private fun injectScripts() {
+        try {
+            webView.evaluateJavascript(YouTubeJs.MAIN_SCRIPT, null)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun forcePlay() {
+        try {
+            webView.evaluateJavascript("window.__vtForcePlay&&window.__vtForcePlay();", null)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun loadUrl(url: String) {
+        webView.loadUrl(normalize(url))
+    }
+
+    override fun reload() {
+        webView.reload()
+    }
+
+    override fun goBack(): Boolean {
+        if (webView.canGoBack()) {
+            webView.goBack()
+            return true
+        }
+        return false
+    }
+
+    override fun goForward(): Boolean {
+        if (webView.canGoForward()) {
+            webView.goForward()
+            return true
+        }
+        return false
+    }
+
+    override fun canGoBack(): Boolean = webView.canGoBack()
+
+    override fun canGoForward(): Boolean = webView.canGoForward()
+
+    override fun evaluate(js: String) {
+        webView.evaluateJavascript(js, null)
+    }
+
+    override fun setDesktopMode(enabled: Boolean) {
+        desktopMode = enabled
+        webView.settings.userAgentString = if (enabled) desktopUa else mobileUa
+        if (webView.url != null) webView.reload()
+    }
+
+    override fun setContentFilter(enabled: Boolean) {
+        contentFilter = enabled
+    }
+
+    override fun clearCookies() {
+        try {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun clearCache() {
+        try {
+            webView.clearCache(true)
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onResume() {
+        try {
+            webView.onResume()
+            webView.resumeTimers()
+            injectScripts()
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun onStop() {
+        try {
+            webView.resumeTimers()
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun destroy() {
+        try {
+            webView.destroy()
+        } catch (_: Exception) {
+        }
+    }
+
+    companion object {
+        const val REQ_MIC = 1002
+    }
+}

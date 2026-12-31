@@ -1,0 +1,328 @@
+package vn.viettube.browser.vm
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import vn.viettube.browser.VietTubeApp
+import vn.viettube.browser.data.Bookmark
+import vn.viettube.browser.data.HistoryEntry
+import vn.viettube.browser.engine.BrowserEngine
+import vn.viettube.browser.engine.YouTubeJs
+import vn.viettube.browser.media.PlaybackService
+import java.net.URLEncoder
+
+data class BrowserState(
+    val url: String = YouTubeJs.HOME_URL,
+    val title: String = "",
+    val progress: Int = 0,
+    val isLoading: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val desktopMode: Boolean = false,
+    val accessibilityMode: Boolean = false,
+    val toolbarVisible: Boolean = true,
+    val privateMode: Boolean = false,
+    val contentFilter: Boolean = false,
+    val themeMode: String = "dark",
+    val showSettings: Boolean = false,
+    val showSleepTimer: Boolean = false,
+    val showSearchDialog: Boolean = false,
+    val showBookmarks: Boolean = false,
+    val mediaPlaying: Boolean = false,
+    val mediaTitle: String = "",
+    val error: String? = null,
+    val sleepRemainingMinutes: Int? = null,
+    val isFullscreen: Boolean = false,
+    val pipMode: Boolean = false,
+    val bookmarks: List<Bookmark> = emptyList(),
+    val history: List<HistoryEntry> = emptyList(),
+    val snackbar: String? = null
+)
+
+class BrowserViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as VietTubeApp
+    private val store = app.prefs
+    private var engine: BrowserEngine? = null
+    private var sleepJob: Job? = null
+
+    private val _state = MutableStateFlow(
+        BrowserState(
+            url = YouTubeJs.HOME_URL,
+            desktopMode = store.desktopMode,
+            accessibilityMode = store.accessibilityMode,
+            toolbarVisible = store.toolbarVisible,
+            privateMode = store.privateBrowsing,
+            contentFilter = store.contentFilter,
+            themeMode = store.themeMode,
+            bookmarks = store.bookmarks(),
+            history = store.history()
+        )
+    )
+    val state: StateFlow<BrowserState> = _state.asStateFlow()
+
+    var onExitFullscreen: (() -> Unit)? = null
+    var onEnterPip: (() -> Unit)? = null
+    var onShare: ((String) -> Unit)? = null
+
+    fun attachEngine(e: BrowserEngine) {
+        engine = e
+        e.setDesktopMode(_state.value.desktopMode)
+        e.setContentFilter(_state.value.contentFilter)
+        PlaybackService.commandHandler = { cmd -> handleMediaCommand(cmd) }
+        e.loadUrl(_state.value.url)
+    }
+
+    fun detachEngine() {
+        engine = null
+        PlaybackService.commandHandler = null
+    }
+
+    private fun handleMediaCommand(cmd: String) {
+        when (cmd) {
+            "play" -> engine?.evaluate(YouTubeJs.PLAY)
+            "pause" -> engine?.evaluate(YouTubeJs.PAUSE)
+            "next" -> engine?.evaluate(YouTubeJs.NEXT)
+            "prev" -> engine?.evaluate(YouTubeJs.PREV)
+        }
+    }
+
+    fun onPageStarted(url: String) {
+        _state.update {
+            it.copy(
+                url = url,
+                isLoading = true,
+                error = null,
+                canGoBack = engine?.canGoBack() ?: false,
+                canGoForward = engine?.canGoForward() ?: false
+            )
+        }
+    }
+
+    fun onPageFinished(url: String) {
+        _state.update {
+            it.copy(
+                url = url,
+                isLoading = false,
+                progress = 100,
+                canGoBack = engine?.canGoBack() ?: false,
+                canGoForward = engine?.canGoForward() ?: false
+            )
+        }
+        recordHistory(url)
+    }
+
+    fun onProgress(progress: Int) {
+        _state.update { it.copy(progress = progress) }
+    }
+
+    fun onTitle(title: String) {
+        _state.update { it.copy(title = title) }
+    }
+
+    fun onMediaState(playing: Boolean, title: String) {
+        _state.update { it.copy(mediaPlaying = playing, mediaTitle = title) }
+        if (playing) {
+            PlaybackService.start(app)
+        }
+        PlaybackService.update(playing, title.ifBlank { _state.value.title.ifBlank { "VietTube" } })
+    }
+
+    fun onError(message: String) {
+        _state.update { it.copy(isLoading = false, error = message) }
+    }
+
+    private fun recordHistory(url: String) {
+        if (_state.value.privateMode) return
+        if (!url.startsWith("http")) return
+        if (url == YouTubeJs.HOME_URL || url == YouTubeJs.HOME_URL + "/") return
+        val title = _state.value.title.ifBlank { url }
+        val list = (listOf(HistoryEntry(title, url, System.currentTimeMillis())) + _state.value.history)
+            .distinctBy { it.url }
+            .take(200)
+        store.saveHistory(list)
+        _state.update { it.copy(history = list) }
+    }
+
+    fun loadHome() = navigate(YouTubeJs.HOME_URL)
+
+    fun navigate(url: String) {
+        _state.update { it.copy(url = url, error = null) }
+        engine?.loadUrl(url)
+    }
+
+    fun goBack(): Boolean = engine?.goBack() ?: false
+
+    fun goForward(): Boolean = engine?.goForward() ?: false
+
+    fun reload() {
+        engine?.reload()
+    }
+
+    fun search(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        navigate("https://m.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8"))
+    }
+
+    fun setAccessibilityMode(v: Boolean) {
+        store.accessibilityMode = v
+        _state.update { it.copy(accessibilityMode = v) }
+    }
+
+    fun setDesktopMode(v: Boolean) {
+        store.desktopMode = v
+        engine?.setDesktopMode(v)
+        _state.update { it.copy(desktopMode = v) }
+    }
+
+    fun setToolbarVisible(v: Boolean) {
+        store.toolbarVisible = v
+        _state.update { it.copy(toolbarVisible = v) }
+    }
+
+    fun setPrivateMode(v: Boolean) {
+        store.privateBrowsing = v
+        _state.update { it.copy(privateMode = v) }
+    }
+
+    fun setContentFilter(v: Boolean) {
+        store.contentFilter = v
+        engine?.setContentFilter(v)
+        _state.update { it.copy(contentFilter = v) }
+    }
+
+    fun setThemeMode(v: String) {
+        store.themeMode = v
+        _state.update { it.copy(themeMode = v) }
+    }
+
+    fun showSettings(v: Boolean) {
+        _state.update { it.copy(showSettings = v) }
+    }
+
+    fun showSleepTimer(v: Boolean) {
+        _state.update { it.copy(showSleepTimer = v) }
+    }
+
+    fun showSearchDialog(v: Boolean) {
+        _state.update { it.copy(showSearchDialog = v) }
+    }
+
+    fun showBookmarks(v: Boolean) {
+        _state.update { it.copy(showBookmarks = v) }
+    }
+
+    fun closeDialogs() {
+        _state.update {
+            it.copy(showSettings = false, showSleepTimer = false, showSearchDialog = false, showBookmarks = false)
+        }
+    }
+
+    fun setFullscreen(v: Boolean) {
+        _state.update { it.copy(isFullscreen = v) }
+    }
+
+    fun setPipMode(v: Boolean) {
+        _state.update { it.copy(pipMode = v) }
+    }
+
+    fun togglePlayPause() {
+        engine?.evaluate(YouTubeJs.PLAY_PAUSE)
+    }
+
+    fun mediaNext() {
+        engine?.evaluate(YouTubeJs.NEXT)
+    }
+
+    fun mediaPrev() {
+        engine?.evaluate(YouTubeJs.PREV)
+    }
+
+    fun seekBy(seconds: Int) {
+        engine?.evaluate(YouTubeJs.seekBy(seconds))
+    }
+
+    fun toggleFullscreenJs() {
+        engine?.evaluate(YouTubeJs.FULLSCREEN)
+    }
+
+    fun requestPip() {
+        onEnterPip?.invoke()
+    }
+
+    fun exitFullscreen() {
+        onExitFullscreen?.invoke()
+    }
+
+    fun shareCurrent() {
+        onShare?.invoke(_state.value.url)
+    }
+
+    fun addBookmark() {
+        val s = _state.value
+        val b = Bookmark(s.title.ifBlank { s.url }, s.url)
+        val list = s.bookmarks.filterNot { it.url == b.url } + b
+        store.saveBookmarks(list)
+        _state.update { it.copy(bookmarks = list, snackbar = "Đã đánh dấu trang") }
+    }
+
+    fun removeBookmark(url: String) {
+        val list = _state.value.bookmarks.filterNot { it.url == url }
+        store.saveBookmarks(list)
+        _state.update { it.copy(bookmarks = list) }
+    }
+
+    fun openBookmark(b: Bookmark) {
+        closeDialogs()
+        navigate(b.url)
+    }
+
+    fun clearHistory() {
+        store.saveHistory(emptyList())
+        _state.update { it.copy(history = emptyList(), snackbar = "Đã xóa lịch sử") }
+    }
+
+    fun clearCookies() {
+        engine?.clearCookies()
+        _state.update { it.copy(snackbar = "Đã xóa cookie") }
+    }
+
+    fun clearCache() {
+        engine?.clearCache()
+        _state.update { it.copy(snackbar = "Đã xóa bộ nhớ đệm") }
+    }
+
+    fun clearSnackbar() {
+        _state.update { it.copy(snackbar = null) }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        _state.update { it.copy(showSleepTimer = false, sleepRemainingMinutes = minutes) }
+        sleepJob = viewModelScope.launch {
+            var remaining = minutes
+            while (remaining > 0) {
+                delay(60_000L)
+                remaining -= 1
+                _state.update { it.copy(sleepRemainingMinutes = if (remaining > 0) remaining else null) }
+            }
+            engine?.evaluate(YouTubeJs.PAUSE)
+            _state.update { it.copy(mediaPlaying = false, snackbar = "Hẹn giờ: đã tạm dừng phát") }
+            PlaybackService.update(false, _state.value.title)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        _state.update { it.copy(sleepRemainingMinutes = null, showSleepTimer = false) }
+    }
+}
