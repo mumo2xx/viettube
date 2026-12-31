@@ -105,7 +105,7 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
 
         if (state.showSettings) SettingsDialog(state, vm)
         if (state.showSleepTimer) SleepTimerDialog(state, vm)
-        if (state.showSearchDialog) SearchDialog(state, vm)
+        if (state.showSearchDialog) SearchDialog(vm)
         if (state.showBookmarks) BookmarksDialog(state, vm)
     }
 }
