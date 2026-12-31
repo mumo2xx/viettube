@@ -9,6 +9,7 @@ import vn.viettube.browser.data.LibraryPrefs
 import vn.viettube.browser.data.SettingsStore
 import vn.viettube.browser.auth.AuthFailure
 import vn.viettube.browser.auth.AuthRepository
+import vn.viettube.browser.auth.GoogleIdentity
 import vn.viettube.browser.auth.GoogleIdTokenVerifiers
 import vn.viettube.browser.auth.GoogleTokenVerifier
 import vn.viettube.browser.auth.GoogleTokenVerifierImpl
@@ -64,7 +65,7 @@ class VietTubeApp : Application() {
     private fun tokenVerifier(webClientId: String): GoogleTokenVerifier {
         if (webClientId.isBlank()) {
             return object : GoogleTokenVerifier {
-                override suspend fun verify(idToken: String, expectedNonce: String) {
+                override suspend fun verify(idToken: String, expectedNonce: String): GoogleIdentity {
                     throw TokenVerificationException(AuthFailure.NOT_CONFIGURED)
                 }
             }

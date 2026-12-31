@@ -111,16 +111,20 @@ class DataStoreAuthSessionStore(
         }
         .flowOn(Dispatchers.IO)
 
-    override suspend fun save(session: AuthSession) = withContext(Dispatchers.IO) {
-        val signature = signer.sign(SessionMac.canonical(session))
-        dataStore.edit { p ->
-            p[Keys.SUBJECT] = session.googleSub
-            p[Keys.ISSUED_AT] = session.issuedAt
-            p[Keys.SIGNATURE] = signature
+    override suspend fun save(session: AuthSession) {
+        withContext(Dispatchers.IO) {
+            val signature = signer.sign(SessionMac.canonical(session))
+            dataStore.edit { p ->
+                p[Keys.SUBJECT] = session.googleSub
+                p[Keys.ISSUED_AT] = session.issuedAt
+                p[Keys.SIGNATURE] = signature
+            }
         }
     }
 
-    override suspend fun clear() = withContext(Dispatchers.IO) {
-        dataStore.edit { it.clear() }
+    override suspend fun clear() {
+        withContext(Dispatchers.IO) {
+            dataStore.edit { it.clear() }
+        }
     }
 }

@@ -669,8 +669,13 @@ private fun AccountSection(state: BrowserState, vm: BrowserViewModel, onOpenAppA
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
         ) { Text("Mở Tài khoản VietTube (Google)") }
+        Text(
+            "Tài khoản VietTube dùng Credential Manager của Google Play Services. " +
+                "Ứng dụng không nhận và không lưu mật khẩu Google."
+        )
+        Text("Tài khoản YouTube (trình duyệt WebView)", style = MaterialTheme.typography.titleSmall)
         Text("Trạng thái: " + status)
-        Text("Ứng dụng mở trang đăng nhập chính thức của Google ngay trong trình duyệt của ứng dụng. Mật khẩu Google không bao giờ được ứng dụng lưu lại. Bạn vẫn dùng được toàn bộ thư viện cục bộ khi không đăng nhập.")
+        Text("Đăng nhập YouTube mở trang đăng nhập chính thức của Google ngay trong trình duyệt của ứng dụng. Mật khẩu Google không bao giờ được ứng dụng lưu lại. Bạn vẫn dùng được toàn bộ thư viện cục bộ khi không đăng nhập.")
         Button(onClick = { vm.accountLogin() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Đăng nhập YouTube") }
         OutlinedButton(onClick = { vm.accountRegister() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Tạo tài khoản Google") }
         OutlinedButton(onClick = { vm.accountSwitch() }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Chuyển đổi tài khoản") }
