@@ -144,8 +144,8 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
         if (state.showBookmarks) BookmarksDialog(state, vm)
         if (state.showDiag) DiagDialog(state, vm)
         state.resumePrompt?.let { prompt -> ResumeDialog(prompt, vm) }
-        if (state.showTimestampDialog) TimestampDialog(vm, libraryVm)
-        if (state.showPlaylistPicker) PlaylistPickerDialog(vm, libraryVm)
+        if (state.showTimestampDialog) TimestampDialog(state, vm, libraryVm)
+        if (state.showPlaylistPicker) PlaylistPickerDialog(state, vm, libraryVm)
         if (state.showLibrary && !state.pipMode) {
             LibraryScreen(
                 browserVm = vm,
@@ -475,11 +475,11 @@ private fun ResumeDialog(prompt: ResumePrompt, vm: BrowserViewModel) {
 }
 
 @Composable
-private fun TimestampDialog(vm: BrowserViewModel, libraryVm: LibraryViewModel) {
+private fun TimestampDialog(state: BrowserState, vm: BrowserViewModel, libraryVm: LibraryViewModel) {
     var label by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    val pos = vm.state.value.timestampPositionMs
-    val cv = vm.state.value.currentVideo
+    val pos = state.timestampPositionMs
+    val cv = state.currentVideo
     AlertDialog(
         onDismissRequest = { vm.closeTimestampDialog() },
         title = { Text("Đánh dấu đoạn video") },
@@ -522,10 +522,10 @@ private fun TimestampDialog(vm: BrowserViewModel, libraryVm: LibraryViewModel) {
 }
 
 @Composable
-private fun PlaylistPickerDialog(vm: BrowserViewModel, libraryVm: LibraryViewModel) {
+private fun PlaylistPickerDialog(state: BrowserState, vm: BrowserViewModel, libraryVm: LibraryViewModel) {
     val playlists by libraryVm.playlists.collectAsStateWithLifecycle()
     var newName by remember { mutableStateOf("") }
-    val cv = vm.state.value.currentVideo
+    val cv = state.currentVideo
     AlertDialog(
         onDismissRequest = { vm.closePlaylistPicker() },
         title = { Text("Thêm vào danh sách phát") },
