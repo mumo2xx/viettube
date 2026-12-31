@@ -21,6 +21,21 @@ object YouTubeJs {
   apply();
   if (window.__vtInit) return;
   window.__vtInit = true;
+
+  // Gui console.error (da rut gon, bo query) ve native de chan doan
+  try {
+    var origErr = console.error;
+    console.error = function () {
+      try {
+        var s = '';
+        for (var i = 0; i < arguments.length && i < 3; i++) { s += ' ' + String(arguments[i]); }
+        s = s.replace(/[?][^\s]*/g, '').slice(0, 160);
+        console.log('VT_DIAG console-error' + s);
+      } catch (e) {}
+      return origErr.apply(console, arguments);
+    };
+  } catch (e) {}
+
   var noop = function (e) { e.stopImmediatePropagation(); };
   ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze'].forEach(function (ev) {
     document.addEventListener(ev, noop, true);
@@ -44,10 +59,10 @@ object YouTubeJs {
       if (Date.now() - lastResume < 1500) return;
       if (userPaused && !isNativeHidden() && Date.now() >= forceUntil) return;
       var v = document.querySelector('video');
-      if (!v || v.ended) return;
+      if (!v || v.ended || v.error) return;
       var player = document.querySelector('.html5-video-player');
       if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) return;
-      if (v.paused && v.error === null) { lastResume = Date.now(); var p = v.play(); if (p && p.catch) p.catch(function () {}); console.log('VT_DIAG resume ' + why); }
+      if (v.paused) { lastResume = Date.now(); var p = v.play(); if (p && p.catch) p.catch(function () {}); console.log('VT_DIAG resume ' + why); }
     } catch (e) {}
   }
   window.__vtForcePlay = function () { userPaused = false; forceUntil = Date.now() + 8000; tryResume('force'); };
@@ -61,6 +76,74 @@ object YouTubeJs {
   document.addEventListener('error', function (e) {
     if (e.target && e.target.tagName === 'VIDEO') { try { console.log('VT_DIAG video-error code=' + (e.target.error && e.target.error.code)); } catch (x) {} }
   }, true);
+
+  // Khoi phuc mem: bam nut thu lai cua YouTube neu co, hoac play lai
+  window.__vtRecover = function () {
+    try {
+      var btn = document.querySelector('.ytp-error .ytp-button, .ytp-error-button, ytm-player-error-message-renderer button, .ytm-player-error button');
+      if (btn) { btn.click(); console.log('VT_DIAG recover-click'); return; }
+      var v = document.querySelector('video');
+      if (v && v.error) { try { v.load(); console.log('VT_DIAG recover-load'); } catch (e) {} }
+      tryResume('recover');
+    } catch (e) {}
+  };
+
+  // Ghi nho vi tri phat
+  function posKey() {
+    try {
+      var p = new URLSearchParams(location.search);
+      var id = p.get('v');
+      if (id) return 'vt_pos_' + id;
+      return 'vt_pos_path_' + location.pathname.slice(0, 80);
+    } catch (e) { return ''; }
+  }
+  var seekDone = false;
+  function restorePos(v) {
+    if (seekDone || !v) return;
+    try {
+      var k = posKey(); if (!k) return;
+      var raw = localStorage.getItem(k); if (!raw) return;
+      seekDone = true;
+      var o = JSON.parse(raw);
+      if (!o || !o.t || Date.now() - o.ts > 86400000) { localStorage.removeItem(k); return; }
+      if (v.currentTime < 3 && o.t > 5) { v.currentTime = o.t; console.log('VT_DIAG restore-pos ' + Math.floor(o.t)); }
+      localStorage.removeItem(k);
+    } catch (e) {}
+  }
+  function savePos(v) {
+    try {
+      if (!v || v.paused || v.ended || !v.currentTime) return;
+      var k = posKey(); if (!k) return;
+      localStorage.setItem(k, JSON.stringify({ t: v.currentTime, ts: Date.now() }));
+    } catch (e) {}
+  }
+
+  // Phat hien buffering keo dai / loi phat
+  var bufferingSince = 0, lastRecoverReport = 0;
+  function checkStall(v) {
+    try {
+      if (!v) return;
+      if (v.paused || v.ended) { bufferingSince = 0; return; }
+      if (v.readyState < 3) {
+        if (!bufferingSince) { bufferingSince = Date.now(); console.log('VT_DIAG buffering-start'); }
+        else if (Date.now() - bufferingSince > 12000 && Date.now() - lastRecoverReport > 30000) {
+          lastRecoverReport = Date.now();
+          console.log('VT_RECOVER stall ' + Math.round((Date.now() - bufferingSince) / 1000));
+        }
+      } else if (bufferingSince) {
+        console.log('VT_DIAG buffering-end ms=' + (Date.now() - bufferingSince));
+        bufferingSince = 0;
+      }
+    } catch (e) {}
+  }
+  function checkErrorOverlay() {
+    try {
+      var e = document.querySelector('.ytp-error, ytm-player-error-message-renderer, .ytm-player-error');
+      if (e && e.getBoundingClientRect().height > 0) {
+        if (Date.now() - lastRecoverReport > 30000) { lastRecoverReport = Date.now(); console.log('VT_RECOVER error'); }
+      }
+    } catch (x) {}
+  }
 
   var lastReport = '', tick = 0, adWasPlaying = false, savedMuted = false;
   setInterval(function () {
@@ -82,7 +165,10 @@ object YouTubeJs {
         console.log('VT_DIAG ad-skipped');
       }
       var playing = !!(v && !v.paused && !v.ended);
-      if (v && v.paused && !v.ended && v.error === null && (isNativeHidden() || Date.now() < forceUntil)) tryResume('interval');
+      if (v && v.paused && !v.ended && !v.error && (isNativeHidden() || Date.now() < forceUntil)) tryResume('interval');
+      checkStall(v);
+      if (tick % 5 === 0) checkErrorOverlay();
+      if (v && playing) { restorePos(v); if (tick % 5 === 0) savePos(v); }
       var t = (document.title || '').slice(0, 120);
       var key = playing + '|' + t;
       var heartbeat = playing && (tick % 10 === 0);

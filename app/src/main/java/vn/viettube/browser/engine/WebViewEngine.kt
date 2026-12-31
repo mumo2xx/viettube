@@ -37,6 +37,7 @@ class WebViewEngine(
         fun onTitle(title: String)
         fun onMediaState(playing: Boolean, title: String)
         fun onDiag(message: String)
+        fun onRecoverySignal(kind: String)
         fun onError(message: String)
         fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
         fun onHideFullscreen()
@@ -46,16 +47,12 @@ class WebViewEngine(
     private val mobileUa = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
     private val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
+    // Chi chan cac domain quang cao rieng (khong chan duong dan API cua player -
+    // v1.1 tung chan /youtubei/v1/player/ad_break lam video loi sau vai phut).
     private val blockedHosts = arrayOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
         "adservice.google.com", "2mdn.net", "googletagservices.com",
-        "ads.youtube.com", "ad.youtube.com", "googleadservices.com",
-        "googlesyndication.com", "google-analytics.com", "googletagmanager.com"
-    )
-    private val blockedPaths = arrayOf(
-        "/pagead/", "/api/stats/ads", "/get_midroll_info", "/ptracking",
-        "/youtubei/v1/player/ad_break", "/youtubei/v1/ads", "/api/stats/adbreak",
-        "/api/stats/atr"
+        "ads.youtube.com", "ad.youtube.com"
     )
     private val allowedHosts = arrayOf(
         "youtube.com", "youtu.be", "google.com", "googlevideo.com", "ytimg.com",
@@ -102,10 +99,13 @@ class WebViewEngine(
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString() ?: return null
+                if (request?.isForMainFrame == true) return super.shouldInterceptRequest(view, request)
                 if (contentFilter && isBlocked(url)) {
+                    Diagnostics.log("FILTER", "blocked host=" + (request?.url?.host ?: ""))
                     return WebResourceResponse(
-                        "text/plain", "utf-8", 204, "No Content",
-                        emptyMap<String, String>(), ByteArrayInputStream(ByteArray(0))
+                        "text/plain", "utf-8", 200, "OK",
+                        mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
                     )
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -129,6 +129,18 @@ class WebViewEngine(
                 if (request?.isForMainFrame == true) {
                     Diagnostics.log("WEB", "error main-frame " + (error?.errorCode ?: -1) + " " + (error?.description ?: ""))
                     listener.onError(error?.description?.toString() ?: "Lỗi kết nối")
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                try {
+                    val host = request?.url?.host ?: ""
+                    val code = errorResponse?.statusCode ?: 0
+                    if (request?.isForMainFrame == true || host.contains("googlevideo") || host.endsWith("youtube.com")) {
+                        Diagnostics.log("HTTP", code.toString() + " " + host + " " + (request?.url?.path ?: ""))
+                    }
+                } catch (_: Exception) {
                 }
             }
 
@@ -158,6 +170,12 @@ class WebViewEngine(
                 } else if (msg.startsWith("VT_DIAG ")) {
                     Diagnostics.log("JS", msg.substring("VT_DIAG ".length))
                     listener.onDiag(msg.substring("VT_DIAG ".length))
+                } else if (msg.startsWith("VT_RECOVER ")) {
+                    val kind = msg.substring("VT_RECOVER ".length).trim()
+                    Diagnostics.log("RECOVER", "js-signal " + kind)
+                    listener.onRecoverySignal(kind)
+                } else if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    Diagnostics.log("JSERR", msg)
                 }
                 return true
             }
@@ -219,13 +237,9 @@ class WebViewEngine(
     }
 
     private fun isBlocked(url: String): Boolean {
-        val lower = url.lowercase(Locale.ROOT)
         val host = Uri.parse(url).host?.lowercase(Locale.ROOT) ?: ""
         for (h in blockedHosts) {
             if (host == h || host.endsWith("." + h)) return true
-        }
-        for (p in blockedPaths) {
-            if (lower.contains(p)) return true
         }
         return false
     }

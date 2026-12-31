@@ -29,3 +29,7 @@
 - CI run 52900963920: SUCCESS (testDebugUnitTest, lintDebug, assembleDebug, assembleRelease).
 - APK v1.1: OUTPUT_APK/VietTube-v1.1.apk (8.840.715 bytes, debug) và OUTPUT_APK/VietTube-v1.1-release.apk (6.559.633 bytes, release); badging: vn.viettube.browser versionCode 2 versionName 1.1 minSdk 26 targetSdk 34; đã ký (APK Sig Block).
 - Không có adb/thiết bị → chưa cài đặt/kiểm thử runtime (UNTESTED).
+
+## v1.2 — 2026-12-31
+- Đã sửa BUG 01 (chặn path API player của bộ lọc), thêm recovery backoff, diagnostics công tắc + VietTube_Debug_Log.txt, SCREEN_OFF restart service.
+- Kiểm thử thiết bị: UNTESTED (không có adb/điện thoại kết nối).

@@ -60,6 +60,9 @@ class MainActivity : ComponentActivity() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     Diagnostics.log("POWER", "SCREEN_OFF")
+                    if (vm.state.value.mediaPlaying) {
+                        PlaybackService.start(this@MainActivity)
+                    }
                     engine.forcePlay()
                 }
                 Intent.ACTION_SCREEN_ON -> {
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
             override fun onTitle(title: String) = vm.onTitle(title)
             override fun onMediaState(playing: Boolean, title: String) = vm.onMediaState(playing, title)
             override fun onDiag(message: String) {}
+            override fun onRecoverySignal(kind: String) = vm.onRecoverySignal(kind)
             override fun onError(message: String) = vm.onError(message)
             override fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) = showFullscreen(view, callback)
             override fun onHideFullscreen() = hideFullscreen()

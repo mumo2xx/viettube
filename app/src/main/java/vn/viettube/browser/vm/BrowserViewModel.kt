@@ -1,6 +1,9 @@
 package vn.viettube.browser.vm
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -38,6 +41,8 @@ data class BrowserState(
     val showBookmarks: Boolean = false,
     val showDiag: Boolean = false,
     val diagText: String = "",
+    val diagEnabled: Boolean = false,
+    val recoveryMessage: String? = null,
     val mediaPlaying: Boolean = false,
     val mediaTitle: String = "",
     val error: String? = null,
@@ -55,6 +60,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private val store = app.prefs
     private var engine: BrowserEngine? = null
     private var sleepJob: Job? = null
+    private var recoveryJob: Job? = null
+    private var recoveryAttempts = 0
 
     private val _state = MutableStateFlow(
         BrowserState(
@@ -66,7 +73,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             contentFilter = store.contentFilter,
             themeMode = store.themeMode,
             bookmarks = store.bookmarks(),
-            history = store.history()
+            history = store.history(),
+            diagEnabled = store.diagEnabled
         )
     )
     val state: StateFlow<BrowserState> = _state.asStateFlow()
@@ -144,6 +152,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onMediaState(playing: Boolean, title: String) {
+        if (playing) {
+            recoveryAttempts = 0
+            recoveryJob?.cancel()
+            if (_state.value.recoveryMessage != null) {
+                Diagnostics.log("RECOVER", "playback-ok - an thong bao loi")
+                _state.update { it.copy(recoveryMessage = null) }
+            }
+        }
         _state.update { it.copy(mediaPlaying = playing, mediaTitle = title) }
         if (playing) {
             PlaybackService.start(app)
@@ -153,6 +169,77 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun onError(message: String) {
         _state.update { it.copy(isLoading = false, error = message) }
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        return try {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val net = cm?.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /** Tin hieu tu JS: 'stall <giay>' (buffering keo dai) hoac 'error' (overlay loi cua YouTube). */
+    fun onRecoverySignal(kind: String) {
+        if (recoveryJob?.isActive == true) return
+        if (recoveryAttempts >= 3) {
+            showRecoveryError("Không thể phát video sau 3 lần thử. Hãy kiểm tra kết nối mạng rồi bấm Thử lại.")
+            return
+        }
+        val delayMs = when (recoveryAttempts) {
+            0 -> 2000L
+            1 -> 5000L
+            else -> 10000L
+        }
+        Diagnostics.log("RECOVER", "signal=" + kind + " attempt=" + (recoveryAttempts + 1) + " delayMs=" + delayMs)
+        recoveryJob = viewModelScope.launch {
+            delay(delayMs)
+            if (_state.value.mediaPlaying) return@launch
+            if (!isNetworkAvailable()) {
+                Diagnostics.log("RECOVER", "no-network")
+                recoveryAttempts = 0
+                showRecoveryError("Không có kết nối mạng. Hãy kiểm tra Wi-Fi hoặc dữ liệu di động rồi bấm Thử lại.")
+                return@launch
+            }
+            recoveryAttempts += 1
+            if (recoveryAttempts == 1) {
+                engine?.evaluate("window.__vtRecover&&window.__vtRecover();")
+            } else if (recoveryAttempts == 2) {
+                engine?.evaluate("window.__vtRecover&&window.__vtRecover();")
+                delay(1500L)
+                if (!_state.value.mediaPlaying) engine?.reload()
+            } else {
+                engine?.reload()
+            }
+            Diagnostics.log("RECOVER", "attempt-" + recoveryAttempts + "-sent")
+        }
+    }
+
+    private fun showRecoveryError(message: String) {
+        if (_state.value.recoveryMessage == message) return
+        _state.update { it.copy(recoveryMessage = message) }
+    }
+
+    fun retryRecovery() {
+        Diagnostics.log("RECOVER", "user-retry")
+        recoveryAttempts = 0
+        recoveryJob?.cancel()
+        _state.update { it.copy(recoveryMessage = null) }
+        engine?.reload()
+    }
+
+    fun dismissRecovery() {
+        _state.update { it.copy(recoveryMessage = null) }
+    }
+
+    fun setDiagEnabled(v: Boolean) {
+        store.diagEnabled = v
+        Diagnostics.setEnabled(v)
+        Diagnostics.log("DIAG", "enabled=" + v)
+        _state.update { it.copy(diagEnabled = v) }
     }
 
     private fun recordHistory(url: String) {
@@ -253,7 +340,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             onShareText?.invoke(text)
         } catch (_: Exception) {
         }
-        _state.update { it.copy(diagText = Diagnostics.dump(), snackbar = "Đã xuất nhật ký (Android/data/vn.viettube.browser/files/viettube-diag.txt)") }
+        _state.update { it.copy(diagText = Diagnostics.dump(), snackbar = "Đã xuất nhật ký: Android/data/vn.viettube.browser/files/VietTube_Debug_Log.txt") }
     }
 
     fun clearDiag() {

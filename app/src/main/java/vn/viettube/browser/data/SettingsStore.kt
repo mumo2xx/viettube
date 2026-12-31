@@ -40,6 +40,10 @@ class SettingsStore(context: Context) {
         get() = sp.getString("last_url", "") ?: ""
         set(v) = sp.edit().putString("last_url", v).apply()
 
+    var diagEnabled: Boolean
+        get() = sp.getBoolean("diag_enabled", false)
+        set(v) = sp.edit().putBoolean("diag_enabled", v).apply()
+
     fun bookmarks(): List<Bookmark> {
         val result = ArrayList<Bookmark>()
         try {

@@ -12,6 +12,7 @@ class VietTubeApp : Application() {
         super.onCreate()
         prefs = SettingsStore(this)
         Diagnostics.init(this)
+        Diagnostics.setEnabled(prefs.diagEnabled)
         Diagnostics.log("APP", "onCreate")
     }
 }

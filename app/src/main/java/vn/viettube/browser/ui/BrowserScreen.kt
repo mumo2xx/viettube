@@ -48,6 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +92,18 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
+            )
+        }
+
+        state.recoveryMessage?.let { msg ->
+            RecoveryBanner(
+                message = msg,
+                onRetry = { vm.retryRecovery() },
+                onDismiss = { vm.dismissRecovery() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = 24.dp)
             )
         }
 
@@ -225,6 +240,7 @@ private fun SettingsDialog(state: BrowserState, vm: BrowserViewModel) {
                 TextButton(onClick = { vm.clearCookies() }) { Text("Xóa cookie") }
                 TextButton(onClick = { vm.clearCache() }) { Text("Xóa bộ nhớ đệm") }
                 Spacer(Modifier.height(8.dp))
+                SettingSwitch("Bật nhật ký chẩn đoán", state.diagEnabled) { vm.setDiagEnabled(it) }
                 TextButton(onClick = { vm.showSettings(false); vm.showDiag(true) }) { Text("Chẩn đoán lỗi") }
             }
         },
@@ -384,4 +400,29 @@ private fun DiagDialog(state: BrowserState, vm: BrowserViewModel) {
         },
         confirmButton = { TextButton(onClick = { vm.showDiag(false) }) { Text("Đóng") } }
     )
+}
+
+@Composable
+private fun RecoveryBanner(
+    message: String,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onRetry) { Text("Thử lại") }
+                TextButton(onClick = onDismiss) { Text("Đóng") }
+            }
+        }
+    }
 }
