@@ -27,11 +27,32 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
-      - name: Upload APK
+      - name: Lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Build debug and release APK
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Print APK info
+        run: |
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
+          for f in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+            echo "== $f"
+            ls -la "$f"
+            if [ -n "$AAPT" ]; then "$AAPT" dump badging "$f" | head -8 || true; fi
+          done
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: viettube-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: viettube-release-apk
+          path: app/build/outputs/apk/release/*.apk
