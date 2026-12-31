@@ -35,7 +35,8 @@ class WebViewEngine(
         fun onPageFinished(url: String)
         fun onProgress(progress: Int)
         fun onTitle(title: String)
-        fun onMediaState(playing: Boolean, title: String)
+        fun onPlaybackInfo(info: PlaybackInfo)
+        fun onAuthState(signedIn: Boolean)
         fun onDiag(message: String)
         fun onRecoverySignal(kind: String)
         fun onError(message: String)
@@ -161,12 +162,29 @@ class WebViewEngine(
 
             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                 val msg = consoleMessage?.message() ?: return true
-                if (msg.startsWith("VT_MEDIA ")) {
+                if (msg.startsWith("VT_STATE ")) {
                     try {
-                        val json = JSONObject(msg.substring("VT_MEDIA ".length))
-                        listener.onMediaState(json.optBoolean("playing", false), json.optString("title", ""))
+                        val j = JSONObject(msg.substring("VT_STATE ".length))
+                        listener.onPlaybackInfo(
+                            PlaybackInfo(
+                                videoId = j.optString("id", ""),
+                                title = j.optString("title", ""),
+                                channelName = j.optString("channel", ""),
+                                channelKey = j.optString("channelKey", ""),
+                                channelUrl = j.optString("channelUrl", ""),
+                                durationMs = j.optLong("dur", 0L),
+                                positionMs = j.optLong("pos", 0L),
+                                playing = j.optBoolean("playing", false),
+                                ended = j.optBoolean("ended", false),
+                                isLive = j.optBoolean("live", false),
+                                isShort = j.optBoolean("short", false),
+                                adShowing = j.optBoolean("ad", false)
+                            )
+                        )
                     } catch (_: Exception) {
                     }
+                } else if (msg.startsWith("VT_AUTH ")) {
+                    listener.onAuthState(msg.substring("VT_AUTH ".length).trim() == "1")
                 } else if (msg.startsWith("VT_DIAG ")) {
                     Diagnostics.log("JS", msg.substring("VT_DIAG ".length))
                     listener.onDiag(msg.substring("VT_DIAG ".length))

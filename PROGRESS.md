@@ -33,3 +33,9 @@
 ## v1.2 — 2026-12-31
 - Đã sửa BUG 01 (chặn path API player của bộ lọc), thêm recovery backoff, diagnostics công tắc + VietTube_Debug_Log.txt, SCREEN_OFF restart service.
 - Kiểm thử thiết bị: UNTESTED (không có adb/điện thoại kết nối).
+
+## v1.3 — 2026-12-31 (Thư viện cá nhân & ghi nhớ tiến trình)
+- Sao lưu an toàn trước khi sửa: tag `v1.2-stable`, branch `stable-v1.2`; làm việc trên branch `upgrade/v1.3`.
+- Thêm Room (2.6.1 + KSP 2.0.21-1.0.28), DataStore Preferences 1.1.1, Coil 2.6.0; unit test JVM (UtilTest).
+- Đã triển khai: LibraryEntities/Dao/Database/Repository, BackupManager, LibraryPrefs, TimeFormat, YtUrl, LibraryViewModel, LibraryScreen (10 mục), hộp thoại ResumeDialog/TimestampDialog/PlaylistPickerDialog, menu v1.3 (Thư viện, yêu thích, xem sau, DS phát, đánh dấu đoạn, yêu thích kênh, chia sẻ kèm thời điểm), JS VT_STATE/VT_AUTH, WebViewEngine/MainActivity cập nhật.
+- Kiểm thử trên thiết bị thật: UNTESTED (không có adb/điện thoại kết nối). Chỉ xác nhận qua CI (build + unit test + lint) sau khi push.

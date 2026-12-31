@@ -54,19 +54,28 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import vn.viettube.browser.data.library.toEntity
 import vn.viettube.browser.engine.WebViewEngine
+import vn.viettube.browser.util.TimeFormat
 import vn.viettube.browser.vm.BrowserState
 import vn.viettube.browser.vm.BrowserViewModel
+import vn.viettube.browser.vm.LibraryViewModel
+import vn.viettube.browser.vm.ResumePrompt
 
 @Composable
 fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val libraryVm: LibraryViewModel = viewModel()
 
     BackHandler(enabled = true) {
         when {
             state.isFullscreen -> vm.exitFullscreen()
-            state.showSettings || state.showSleepTimer || state.showSearchDialog || state.showBookmarks -> vm.closeDialogs()
+            state.resumePrompt != null -> vm.resumeDismiss()
+            state.showLibrary -> vm.showLibrary(false)
+            state.showSettings || state.showSleepTimer || state.showSearchDialog || state.showBookmarks ||
+                state.showDiag || state.showTimestampDialog || state.showPlaylistPicker -> vm.closeDialogs()
             else -> if (!vm.goBack()) (context as? Activity)?.finish()
         }
     }
@@ -76,6 +85,17 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
         if (msg != null) {
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             vm.clearSnackbar()
+        }
+    }
+
+    LaunchedEffect(state.announcement) {
+        val msg = state.announcement
+        if (msg != null) {
+            try {
+                engine.webView.announceForAccessibility(msg)
+            } catch (_: Exception) {
+            }
+            vm.clearAnnouncement()
         }
     }
 
@@ -123,6 +143,17 @@ fun BrowserScreen(vm: BrowserViewModel, engine: WebViewEngine) {
         if (state.showSearchDialog) SearchDialog(vm)
         if (state.showBookmarks) BookmarksDialog(state, vm)
         if (state.showDiag) DiagDialog(state, vm)
+        state.resumePrompt?.let { prompt -> ResumeDialog(prompt, vm) }
+        if (state.showTimestampDialog) TimestampDialog(vm, libraryVm)
+        if (state.showPlaylistPicker) PlaylistPickerDialog(vm, libraryVm)
+        if (state.showLibrary && !state.pipMode) {
+            LibraryScreen(
+                browserVm = vm,
+                libraryVm = libraryVm,
+                browserState = state,
+                onClose = { vm.showLibrary(false) }
+            )
+        }
     }
 }
 
@@ -146,6 +177,19 @@ private fun BottomToolbar(state: BrowserState, vm: BrowserViewModel) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Trang chủ") }, onClick = { menuOpen = false; vm.loadHome() })
                     DropdownMenuItem(text = { Text("Tìm kiếm") }, onClick = { menuOpen = false; vm.showSearchDialog(true) })
+                    DropdownMenuItem(text = { Text("Thư viện") }, onClick = { menuOpen = false; vm.showLibrary(true) })
+                    DropdownMenuItem(
+                        text = { Text(if (state.isFavorite) "Xóa khỏi yêu thích" else "Thêm vào yêu thích") },
+                        onClick = { menuOpen = false; vm.toggleFavorite() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (state.isWatchLater) "Xóa khỏi xem sau" else "Thêm vào xem sau") },
+                        onClick = { menuOpen = false; vm.toggleWatchLater() }
+                    )
+                    DropdownMenuItem(text = { Text("Thêm vào danh sách phát") }, onClick = { menuOpen = false; vm.openPlaylistPicker() })
+                    DropdownMenuItem(text = { Text("Đánh dấu đoạn này") }, onClick = { menuOpen = false; vm.openTimestampDialog() })
+                    DropdownMenuItem(text = { Text("Yêu thích kênh này") }, onClick = { menuOpen = false; vm.favoriteCurrentChannel() })
+                    DropdownMenuItem(text = { Text("Chia sẻ kèm thời điểm hiện tại") }, onClick = { menuOpen = false; vm.shareWithTimestamp() })
                     DropdownMenuItem(text = { Text("Cài đặt") }, onClick = { menuOpen = false; vm.showSettings(true) })
                     DropdownMenuItem(text = { Text("Hẹn giờ tắt") }, onClick = { menuOpen = false; vm.showSleepTimer(true) })
                     DropdownMenuItem(text = { Text("Đánh dấu yêu thích") }, onClick = { menuOpen = false; vm.showBookmarks(true) })
@@ -190,7 +234,8 @@ private fun AccessibilityPanel(vm: BrowserViewModel) {
         "Tua lùi 10 giây" to { vm.seekBy(-10) },
         "Toàn màn hình" to { vm.toggleFullscreenJs() },
         "Hẹn giờ tắt" to { vm.showSleepTimer(true) },
-        "Cài đặt" to { vm.showSettings(true) }
+        "Cài đặt" to { vm.showSettings(true) },
+        "Thư viện" to { vm.showLibrary(true) }
     )
     Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(
@@ -399,6 +444,137 @@ private fun DiagDialog(state: BrowserState, vm: BrowserViewModel) {
             }
         },
         confirmButton = { TextButton(onClick = { vm.showDiag(false) }) { Text("Đóng") } }
+    )
+}
+
+@Composable
+private fun ResumeDialog(prompt: ResumePrompt, vm: BrowserViewModel) {
+    AlertDialog(
+        onDismissRequest = { vm.resumeDismiss() },
+        title = { Text("Tiếp tục xem?") },
+        text = {
+            Column {
+                if (prompt.title.isNotBlank()) {
+                    Text(prompt.title, style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text("Bạn đã xem video này đến " + TimeFormat.spoken(prompt.positionMs) + ".")
+                Text("Bạn có muốn tiếp tục xem không?")
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { vm.resumeRestart() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Xem lại từ đầu") }
+                TextButton(onClick = { vm.resumeAlwaysAuto() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Luôn tự động tiếp tục") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.resumeContinue() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Tiếp tục xem") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.resumeDismiss() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hủy") }
+        }
+    )
+}
+
+@Composable
+private fun TimestampDialog(vm: BrowserViewModel, libraryVm: LibraryViewModel) {
+    var label by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val pos = vm.state.value.timestampPositionMs
+    val cv = vm.state.value.currentVideo
+    AlertDialog(
+        onDismissRequest = { vm.closeTimestampDialog() },
+        title = { Text("Đánh dấu đoạn video") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Thời điểm: " + TimeFormat.clock(pos))
+                if (cv != null) Text(cv.title, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text("Tên dấu trang") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Ghi chú") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val c = cv
+                    if (c != null) {
+                        val name = label.trim().ifBlank { "Đoạn " + TimeFormat.clock(pos) }
+                        libraryVm.addBookmark(c.toEntity(), name, note.trim(), pos)
+                        vm.announce("Đã đánh dấu đoạn " + TimeFormat.clock(pos))
+                    }
+                    vm.closeTimestampDialog()
+                },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Lưu") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.closeTimestampDialog() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hủy") }
+        }
+    )
+}
+
+@Composable
+private fun PlaylistPickerDialog(vm: BrowserViewModel, libraryVm: LibraryViewModel) {
+    val playlists by libraryVm.playlists.collectAsStateWithLifecycle()
+    var newName by remember { mutableStateOf("") }
+    val cv = vm.state.value.currentVideo
+    AlertDialog(
+        onDismissRequest = { vm.closePlaylistPicker() },
+        title = { Text("Thêm vào danh sách phát") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (cv == null) {
+                    Text("Chưa nhận diện được video đang phát.")
+                } else {
+                    Text(cv.title, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (playlists.isEmpty()) Text("Chưa có danh sách phát nào. Tạo ở ô bên dưới.")
+                playlists.forEach { p ->
+                    TextButton(
+                        onClick = {
+                            val c = cv
+                            if (c != null) {
+                                libraryVm.addToPlaylist(c.toEntity(), p.id)
+                                vm.announce("Đã thêm vào danh sách phát " + p.name)
+                            }
+                            vm.closePlaylistPicker()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) { Text(p.name) }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Tạo danh sách phát mới") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    onClick = {
+                        val n = newName.trim()
+                        val c = cv
+                        if (n.isNotEmpty() && c != null) {
+                            libraryVm.createPlaylistAndAdd(n, c.toEntity())
+                            vm.announce("Đã tạo danh sách phát " + n + " và thêm video")
+                            vm.closePlaylistPicker()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Tạo và thêm") }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.closePlaylistPicker() }) { Text("Đóng") } }
     )
 }
 

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -30,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vn.viettube.browser.diag.Diagnostics
+import vn.viettube.browser.engine.PlaybackInfo
 import vn.viettube.browser.engine.WebViewEngine
 import vn.viettube.browser.media.PlaybackService
 import vn.viettube.browser.ui.BrowserScreen
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     Diagnostics.log("POWER", "SCREEN_OFF")
+                    vm.onScreenOff()
                     if (vm.state.value.mediaPlaying) {
                         PlaybackService.start(this@MainActivity)
                     }
@@ -84,7 +87,8 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(url: String) = vm.onPageFinished(url)
             override fun onProgress(progress: Int) = vm.onProgress(progress)
             override fun onTitle(title: String) = vm.onTitle(title)
-            override fun onMediaState(playing: Boolean, title: String) = vm.onMediaState(playing, title)
+            override fun onPlaybackInfo(info: PlaybackInfo) = vm.onPlaybackInfo(info)
+            override fun onAuthState(signedIn: Boolean) = vm.onAuthState(signedIn)
             override fun onDiag(message: String) {}
             override fun onRecoverySignal(kind: String) = vm.onRecoverySignal(kind)
             override fun onError(message: String) = vm.onError(message)
@@ -117,6 +121,13 @@ class MainActivity : ComponentActivity() {
             try {
                 startActivity(Intent.createChooser(send, "Xuất nhật ký lỗi"))
             } catch (_: Exception) {
+            }
+        }
+        vm.onOpenExternal = { url ->
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                Diagnostics.log("ACT", "open-external-error")
             }
         }
 
@@ -286,6 +297,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         Diagnostics.log("ACT", "onStop")
         super.onStop()
+        vm.onAppBackground()
         engine.onStop()
     }
 

@@ -41,3 +41,13 @@ Workflow cần secret `KEYSTORE_BASE64` (keystore PKCS12 đã base64) để ký 
 - Bộ lọc quảng cáo chỉ chặn theo danh sách domain/đường dẫn (mặc định TẮT). Không sửa YouTube player API, không vượt DRM/xác thực/đăng ký trả phí. Chặn quảng cáo có thể làm một số video không phát được và có thể vi phạm Điều khoản dịch vụ YouTube — người dùng tự quyết định bật.
 - Cookie/đăng nhập Google là cookie thật của trình duyệt WebView, app không đọc/ghi mật khẩu.
 - Không có backend, không analytics, không quảng cáo trong app.
+
+## Quyền (cập nhật v1.3)
+
+Các quyền được khai báo: `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `RECORD_AUDIO` (tìm kiếm giọng nói), `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`.
+Sao lưu/khôi phục dùng Storage Access Framework (không yêu cầu quyền truy cập toàn bộ bộ nhớ).
+Không có quyền ROOT, không có SDK phân tích/quảng cáo.
+
+## Cài đặt & phiên bản
+
+- v1.3 (versionCode 4): thêm Thư viện cá nhân (Room), ghi nhớ tiến trình + tiếp tục xem, lịch sử thông minh, yêu thích/xem sau/kênh/playlist/dấu trang, tài khoản, sao lưu JSON. Xem `CHANGELOG.md` và `DATABASE.md`.

@@ -3,6 +3,18 @@ package vn.viettube.browser.engine
 object YouTubeJs {
     const val HOME_URL = "https://m.youtube.com"
 
+    // Trang xác thực chính thức của Google (không tự tạo form đăng nhập, không thu thập mật khẩu).
+    const val LOGIN_URL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F&hl=vi"
+    const val SIGNUP_URL = "https://accounts.google.com/SignUp?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F&hl=vi"
+    const val ACCOUNT_URL = "https://myaccount.google.com/"
+    const val ACCOUNT_CHOOSER_URL = "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
+    const val LOGOUT_URL = "https://accounts.google.com/Logout?continue=https%3A%2F%2Fm.youtube.com%2F"
+
+    const val CHECK_AUTH = "try{window.__vtCheckAuth&&window.__vtCheckAuth();}catch(e){}"
+
+    fun seekTo(seconds: Double): String =
+        "(function(){try{if(window.__vtSeekTo){window.__vtSeekTo(" + seconds + ");}}catch(e){}})();"
+
     const val MAIN_SCRIPT = """(function(){
   var nativeHidden = null;
   try { var d = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden'); if (d && d.get) nativeHidden = d.get; } catch (e) {}
@@ -88,35 +100,83 @@ object YouTubeJs {
     } catch (e) {}
   };
 
-  // Ghi nho vi tri phat
-  function posKey() {
+  // ---- v1.3: nhan dien video / tieu de / kenh / tai khoan ----
+  function mainVideo() {
+    return document.querySelector('video.html5-main-video') || document.querySelector('#movie_player video') || document.querySelector('video');
+  }
+  function ytVideoId() {
     try {
       var p = new URLSearchParams(location.search);
       var id = p.get('v');
-      if (id) return 'vt_pos_' + id;
-      return 'vt_pos_path_' + location.pathname.slice(0, 80);
+      if (id && /^[A-Za-z0-9_-]{6,}$/.test(id)) return id;
+      var m = location.pathname.match(/\/shorts\/([A-Za-z0-9_-]{6,})/);
+      if (m) return m[1];
+      m = location.pathname.match(/\/live\/([A-Za-z0-9_-]{6,})/);
+      if (m) return m[1];
+      m = location.pathname.match(/\/embed\/([A-Za-z0-9_-]{6,})/);
+      if (m) return m[1];
+    } catch (e) {}
+    return '';
+  }
+  function cleanTitle() {
+    try {
+      var sels = ['.ytp-title-link', 'ytm-watch-header h1', 'ytm-video-primary-info-renderer h1', 'h1.slim-video-information-title', 'ytd-watch-metadata h1', '#title h1'];
+      for (var i = 0; i < sels.length; i++) {
+        var el = document.querySelector(sels[i]);
+        if (el) { var t = (el.textContent || '').trim(); if (t) return t.slice(0, 150); }
+      }
+      var dt = (document.title || '').replace(/\s*-\s*YouTube\s*$/, '').trim();
+      return dt.slice(0, 150);
     } catch (e) { return ''; }
   }
-  var seekDone = false;
-  function restorePos(v) {
-    if (seekDone || !v) return;
+  function channelInfo() {
+    var name = '', key = '', url = '';
     try {
-      var k = posKey(); if (!k) return;
-      var raw = localStorage.getItem(k); if (!raw) return;
-      seekDone = true;
-      var o = JSON.parse(raw);
-      if (!o || !o.t || Date.now() - o.ts > 86400000) { localStorage.removeItem(k); return; }
-      if (v.currentTime < 3 && o.t > 5) { v.currentTime = o.t; console.log('VT_DIAG restore-pos ' + Math.floor(o.t)); }
-      localStorage.removeItem(k);
+      var sels = [
+        'ytm-slim-owner-renderer a[href*="/channel/"]', 'ytm-slim-owner-renderer a[href^="/@"]',
+        'ytd-video-owner-renderer a[href*="/channel/"]', 'ytd-video-owner-renderer a[href^="/@"]',
+        '#owner a[href*="/channel/"]', '#owner a[href^="/@"]',
+        '#upload-info a[href*="/channel/"]', '#upload-info a[href^="/@"]'
+      ];
+      var a = null;
+      for (var i = 0; i < sels.length && !a; i++) { a = document.querySelector(sels[i]); }
+      if (a) {
+        name = (a.textContent || '').trim().slice(0, 80);
+        var href = a.getAttribute('href') || '';
+        url = href.indexOf('http') === 0 ? href : ('https://m.youtube.com' + href);
+        var m = href.match(/\/channel\/([A-Za-z0-9_-]+)/);
+        if (m) key = m[1];
+        else { m = href.match(/\/@([A-Za-z0-9_.\-]+)/); if (m) key = '@' + m[1]; }
+      }
+      if (!name) {
+        var tn = document.querySelector('.ytp-title-channel-name, ytm-slim-owner-renderer .slim-owner-channel-name');
+        if (tn) name = (tn.textContent || '').trim().slice(0, 80);
+      }
     } catch (e) {}
+    return { name: name, key: key, url: url };
   }
-  function savePos(v) {
+  function detectAuth() {
     try {
-      if (!v || v.paused || v.ended || !v.currentTime) return;
-      var k = posKey(); if (!k) return;
-      localStorage.setItem(k, JSON.stringify({ t: v.currentTime, ts: Date.now() }));
+      if (document.querySelector('a[href*="ServiceLogin"], a[href*="/signin"], ytm-sign-in-button, button[aria-label*="Đăng nhập"], button[aria-label*="Sign in"]')) return '0';
+      if (document.querySelector('#avatar-btn, ytm-account-button, button[aria-label*="Tài khoản"], button[aria-label*="Account"]')) return '1';
     } catch (e) {}
+    return '';
   }
+  window.__vtSeekTo = function (sec) {
+    try {
+      var v = mainVideo();
+      if (!v) return false;
+      var d = v.duration;
+      if (!isFinite(d) || d <= 0) return false;
+      var t = Number(sec);
+      if (!isFinite(t)) return false;
+      t = Math.max(0, Math.min(t, Math.max(0, d - 1)));
+      v.currentTime = t;
+      console.log('VT_DIAG seek ' + Math.round(t));
+      return true;
+    } catch (e) { return false; }
+  };
+  window.__vtCheckAuth = function () { var a = detectAuth(); if (a !== '') console.log('VT_AUTH ' + a); };
 
   // Phat hien buffering keo dai / loi phat
   var bufferingSince = 0, lastRecoverReport = 0;
@@ -145,14 +205,14 @@ object YouTubeJs {
     } catch (x) {}
   }
 
-  var lastReport = '', tick = 0, adWasPlaying = false, savedMuted = false;
+  var lastAuth = '', hadId = false, tick = 0, adWasPlaying = false, savedMuted = false;
   setInterval(function () {
     try {
       apply();
       tick++;
-      var v = document.querySelector('video');
+      var v = mainVideo();
       var player = document.querySelector('.html5-video-player');
-      var adShowing = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+      var adShowing = !!(player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')));
       if (adShowing && v) {
         if (!adWasPlaying) { savedMuted = v.muted; adWasPlaying = true; }
         v.muted = true;
@@ -168,11 +228,27 @@ object YouTubeJs {
       if (v && v.paused && !v.ended && !v.error && (isNativeHidden() || Date.now() < forceUntil)) tryResume('interval');
       checkStall(v);
       if (tick % 5 === 0) checkErrorOverlay();
-      if (v && playing) { restorePos(v); if (tick % 5 === 0) savePos(v); }
-      var t = (document.title || '').slice(0, 120);
-      var key = playing + '|' + t;
-      var heartbeat = playing && (tick % 10 === 0);
-      if (key !== lastReport || heartbeat) { lastReport = key; console.log('VT_MEDIA ' + JSON.stringify({ playing: playing, title: t })); }
+      if (tick % 5 === 0) {
+        var a = detectAuth();
+        if (a !== '' && a !== lastAuth) { lastAuth = a; console.log('VT_AUTH ' + a); }
+      }
+      var id = ytVideoId();
+      if (id) {
+        hadId = true;
+        var ch = channelInfo();
+        var durMs = (v && isFinite(v.duration) && v.duration > 0) ? Math.round(v.duration * 1000) : 0;
+        var live = !!(v && !isFinite(v.duration)) || !!document.querySelector('.ytp-live-badge, .ytp-live');
+        var info = {
+          id: id, playing: playing, ended: !!(v && v.ended), ad: adShowing,
+          title: cleanTitle(), channel: ch.name, channelKey: ch.key, channelUrl: ch.url,
+          dur: durMs, pos: (v && isFinite(v.currentTime)) ? Math.round(v.currentTime * 1000) : 0,
+          live: live, short: location.pathname.indexOf('/shorts/') === 0
+        };
+        console.log('VT_STATE ' + JSON.stringify(info));
+      } else if (hadId) {
+        hadId = false;
+        console.log('VT_STATE ' + JSON.stringify({ id: '' }));
+      }
     } catch (e) {}
   }, 1000);
 })();"""

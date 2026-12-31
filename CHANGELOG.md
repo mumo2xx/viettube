@@ -28,3 +28,16 @@
 - Chẩn đoán: công tắc "Bật nhật ký chẩn đoán" (mặc định tắt), file xuất VietTube_Debug_Log.txt có header phiên bản app/Android/WebView/RAM.
 - SCREEN_OFF: đảm bảo PlaybackService đang chạy khi đang phát.
 - versionCode 3, versionName 1.2.
+
+## 1.3 — 2026-12-31 — Thư viện cá nhân, ghi nhớ tiến trình, tiếp tục xem
+- THƯ VIỆN (menu → Thư viện): 10 mục — Tiếp tục xem, Lịch sử, Yêu thích, Xem sau, Danh sách phát, Kênh yêu thích, Đoạn đã đánh dấu, Tài khoản, Sao lưu & khôi phục, Cài đặt thư viện.
+- Room Database (viettube_library.db, schema 1): VideoEntity, WatchHistoryEntity, PlaybackProgressEntity, FavoriteEntity, WatchLaterEntity, PlaylistEntity, PlaylistVideoCrossRef, FavoriteChannelEntity, TimestampBookmarkEntity + DAO + Repository + transaction (xem DATABASE.md).
+- DataStore Preferences: chế độ tiếp tục xem (hỏi / tự động / không), thời gian lùi lại 0/3/5/10 giây, tự động mở video gần nhất, ghi nhớ tiến trình, thời hạn lưu lịch sử (7/30/90/365/không giới hạn), tạm dừng lưu lịch sử, thông báo TalkBack.
+- Ghi nhớ tiến trình (JS báo VT_STATE mỗi giây): lưu mỗi 10 giây khi phát + khi pause/chuyển bài/tắt màn hình/chuyển nền/kết thúc/lỗi; không ghi khi quảng cáo; không ghi đè tiến trình hợp lệ bằng 0; ≥95% = hoàn thành; không áp dụng cho livestream/Shorts.
+- Tiếp tục xem thông minh: hộp thoại "Bạn đã xem video này đến …" (Tiếp tục xem / Xem lại từ đầu / Hủy / Luôn tự động tiếp tục), lùi 5 giây, chỉ đề xuất khi >15 giây, bỏ qua link có mốc thời gian (t=…), không lặp seek.
+- Lịch sử xem: nhóm Hôm nay / Hôm qua / 7 ngày / 30 ngày / Cũ hơn, xóa theo nhóm, tìm theo tên video/kênh, tìm bằng giọng nói (RecognizerIntent), lọc đang xem dở / hoàn thành / video dài / Shorts, sắp xếp mới–cũ, xóa toàn bộ (có xác nhận).
+- Yêu thích, Xem sau, Kênh yêu thích, Danh sách phát cá nhân (tạo/đổi tên/xóa, thêm/xóa/đổi thứ tự, phát tất cả/ngẫu nhiên/lặp lại + hàng đợi chuyển bài), dấu trang thời điểm (đặt tên, ghi chú, mở đúng đoạn, chia sẻ link kèm thời điểm).
+- Tài khoản: đăng nhập/đăng ký/chuyển đổi/quản lý/đăng xuất bằng trang chính thức Google; nút mở bằng trình duyệt hệ thống; kiểm tra trạng thái đăng nhập; không thu thập mật khẩu, không sao chép cookie/token.
+- Sao lưu / khôi phục JSON qua SAF (VietTube_Backup_YYYY-MM-DD.json): xem trước số lượng, hợp nhất, loại trùng lặp; không gồm cookie/token/mật khẩu.
+- TalkBack: mô tả đầy đủ cho từng video (tiêu đề, kênh, thời lượng, đã xem, còn lại, %), nút 48dp, thông báo qua announceForAccessibility, tùy chọn thông báo giọng nói.
+- versionCode 4, versionName 1.3; giữ nguyên package, khóa ký, dữ liệu cũ (tự nhập lịch sử SharedPreferences v1.2 vào Room khi DB trống).
