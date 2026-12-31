@@ -25,3 +25,7 @@
 ## HOTFIX v1.1 — 2026-12-31
 - Đã sửa BUG 01/02/03 theo mục 2–5 của đề bài; thêm Diagnostics + xuất nhật ký TXT; khôi phục phiên (lastUrl).
 - Trạng thái: chờ CI build; mọi kiểm thử trên thiết bị thật (Home 10 lần, khóa màn hình 10 lần, chuyển app 10 lần, 20 lần chuyển video, livestream, nhạc, Bluetooth, TalkBack, mất mạng) = UNTESTED (agent không có thiết bị/adb).
+
+- CI run 52900963920: SUCCESS (testDebugUnitTest, lintDebug, assembleDebug, assembleRelease).
+- APK v1.1: OUTPUT_APK/VietTube-v1.1.apk (8.840.715 bytes, debug) và OUTPUT_APK/VietTube-v1.1-release.apk (6.559.633 bytes, release); badging: vn.viettube.browser versionCode 2 versionName 1.1 minSdk 26 targetSdk 34; đã ký (APK Sig Block).
+- Không có adb/thiết bị → chưa cài đặt/kiểm thử runtime (UNTESTED).
